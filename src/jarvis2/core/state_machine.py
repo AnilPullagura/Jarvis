@@ -22,6 +22,7 @@ class StateMachine:
         self.is_speaking = False
         self.last_speech_end_time = 0
         self._loop_task = None
+        self.conversation_mode = False
 
     async def start(self):
         self._loop_task = asyncio.create_task(self._process_idle_loop())
@@ -32,9 +33,13 @@ class StateMachine:
         self.bus.subscribe("TTS_DONE", self._on_tts_done)
         self.bus.subscribe("TASK_COMPLETED", self._on_task_finished)
         self.bus.subscribe("TASK_FAILED", self._on_task_finished)
+        self.bus.subscribe("MODE_CHANGED", self._on_mode_changed)
         
         # Initial hardware activation
         await self.transition(State.DORMANT)
+
+    async def _on_mode_changed(self, event):
+        self.conversation_mode = event.payload.get("conversation_mode", False)
 
     async def transition(self, new_state):
         if self.current_state == new_state:
@@ -43,8 +48,12 @@ class StateMachine:
         # Hardware Ownership Rules
         if new_state == State.SESSION:
             await self.bus.emit(self._create_event("STOP_WAKE_LISTENER", priority=100))
-            # Sequencing: Speak "Yes?" first. SpeechListener start is deferred to _on_tts_done
-            await self.bus.emit(self._create_event("SPEAK", payload={"message": "Yes?"}, priority=100))
+            if getattr(self, "conversation_mode", False):
+                # In conversation mode, skip "Yes?" and start listening immediately for fluidity
+                await self.bus.emit(self._create_event("START_SPEECH_LISTENER", priority=100))
+            else:
+                # Sequencing: Speak "Yes?" first. SpeechListener start is deferred to _on_tts_done
+                await self.bus.emit(self._create_event("SPEAK", payload={"message": "Yes?"}, priority=100))
             self.session_start_time = time.time()
         
         elif new_state == State.DORMANT:

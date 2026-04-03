@@ -38,18 +38,19 @@ class ChatWorker(BaseWorker):
         CRITICAL RULES:
         1. BE EXTREMELY CONCISE. Your response MUST be 1 to 3 short sentences maximum. Never output long paragraphs.
         2. DO NOT output JSON. Output only the spoken text you want to say.
-        3. BE PROACTIVE: End your short response with a quick question suggesting a logical next step (e.g., "Would you like me to create an itinerary?").
-        4. Keep responses fluid and natural for text-to-speech. No lists, asterisks, markdown, or code blocks.
+        3. BE PROACTIVE: End your short response with a quick question suggesting a logical next step.
+        4. Read the conversation history carefully. If the user says something short like "yes" or "ok", they are agreeing to YOUR LAST SUGGESTION in the history.
+        5. Keep responses fluid and natural for text-to-speech. No lists, asterisks, markdown, or code blocks.
         
-        RECENT CONVERSATION HISTORY:
+        RECENT CONVERSATION HISTORY (Pay close attention to what Assistant just offered before the User's latest reply):
         {context_str}
         """
 
         try:
             # 3. Generate Response
             print("DEBUG [ChatWorker]: Generating conversational response...")
-            # Force brevity into the user prompt directly
-            strict_query = f"{user_query}\n(CRITICAL INSTRUCTION: Your response MUST be 1 or 2 tiny sentences maximum. Do not exceed 2 short sentences under any circumstance. End with a proactive question.)"
+            # Force brevity and context binding into the user prompt directly
+            strict_query = f"User said: '{user_query}'\n(CRITICAL INSTRUCTION: Respond directly to this keeping the history in mind. Response MUST be 1-2 tiny sentences. End with a proactive question.)"
             response = await self.llm.generate(system_prompt, strict_query)
             
             if not response:

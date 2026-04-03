@@ -26,6 +26,16 @@ class Commander:
 
         print(f"Captured (Whisper): '{text}'")
 
+        # Hallucination filter
+        if "i am ready to serve the captain" in text or "serve the captain" in text:
+            print("DEBUG [Commander]: Hallucination detected.")
+            await self.bus.emit(Event(priority=100, type="SPEAK", source="commander", payload={
+                "message": "Hallucination filtered. Standing by for next command."
+            }))
+            # Reset the system to dormant/session to wait for the next command
+            await self.bus.emit(Event(type="TASK_COMPLETED", source="commander", priority=100))
+            return
+
         if any(trigger in text for trigger in ["start conversation mode", "enter conversation mode", "open story teller mode", "open storyteller mode", "its story time", "it's story time"]):
             self.conversation_mode = True
             await self.bus.emit(Event(priority=100, type="MODE_CHANGED", source="commander", payload={"conversation_mode": True}))

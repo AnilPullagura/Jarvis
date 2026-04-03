@@ -26,7 +26,10 @@ class Planner:
             return
 
         # Section 5.2: Spoken feedback for planning start
-        await self.bus.emit(Event(priority=90, type="SPEAK", source="planner", payload={"message": "Planning steps."}))
+        if goal == "chat":
+             await self.bus.emit(Event(priority=90, type="SPEAK", source="planner", payload={"message": "Sure."}))
+        else:
+             await self.bus.emit(Event(priority=90, type="SPEAK", source="planner", payload={"message": "Planning steps."}))
         
         steps = await self._decompose_goal(goal, constraints)
         
