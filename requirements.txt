@@ -1,0 +1,17 @@
+pvporcupine
+vosk
+pyttsx3
+pyaudio
+pystray
+Pillow
+google-generativeai
+python-docx
+beautifulsoup4
+requests
+pywin32
+tavily-python
+python-dotenv
+sounddevice
+numpy
+pvrecorder
+PyQt6

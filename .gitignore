@@ -1,0 +1,7 @@
+junk/
+.env
+.venv/
+__pycache__/
+*.log
+contracts/
+*.md

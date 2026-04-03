@@ -1,0 +1,7 @@
+class UIState:
+    WAKE = "UI_WAKE"
+    LISTENING = "UI_LISTENING"
+    THINKING = "UI_THINKING"
+    SPEAKING = "UI_SPEAKING"
+    IDLE = "UI_IDLE"
+    ERROR = "UI_ERROR"

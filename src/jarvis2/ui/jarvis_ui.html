@@ -1,0 +1,135 @@
+<!doctype html>
+<html>
+  <head>
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: transparent !important;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 100vw;
+        height: 100vh;
+      }
+
+      .container {
+        position: relative;
+        width: 150px;
+        height: 150px;
+      }
+
+      .arc-reactor {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle,
+          rgba(0, 255, 255, 0.4) 0%,
+          rgba(0, 0, 0, 0) 70%
+        );
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        box-shadow: 0 0 50px rgba(0, 255, 255, 0.5);
+        animation: pulse 2s infinite ease-in-out;
+      }
+
+      .ring {
+        position: absolute;
+        border: 2px solid cyan;
+        border-radius: 50%;
+        box-shadow:
+          0 0 15px cyan,
+          inset 0 0 15px cyan;
+      }
+
+      .ring-1 {
+        width: 120px;
+        height: 120px;
+        border-style: dashed;
+        animation: rotate-cw 10s infinite linear;
+      }
+
+      .ring-2 {
+        width: 90px;
+        height: 90px;
+        border-style: dotted;
+        animation: rotate-ccw 5s infinite linear;
+      }
+
+      .core {
+        width: 50px;
+        height: 50px;
+        background: radial-gradient(circle, #fffefe 0%, cyan 70%);
+        border-radius: 50%;
+        box-shadow:
+          0 0 30px white,
+          0 0 60px cyan;
+      }
+
+      @keyframes rotate-cw {
+        from {
+          transform: rotate(0deg);
+        }
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes rotate-ccw {
+        from {
+          transform: rotate(360deg);
+        }
+        to {
+          transform: rotate(0deg);
+        }
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          transform: scale(1);
+          opacity: 0.8;
+        }
+        50% {
+          transform: scale(1.1);
+          opacity: 1;
+        }
+      }
+
+      /* Energetic class for active listening */
+      .energetic .ring-1 {
+        animation-duration: 1s;
+      }
+      .energetic .ring-2 {
+        animation-duration: 0.5s;
+      }
+      .energetic .arc-reactor {
+        box-shadow: 0 0 80px cyan;
+      }
+    </style>
+  </head>
+  <body id="body">
+    <div class="container" id="container">
+      <div class="arc-reactor">
+        <div class="ring ring-1"></div>
+        <div class="ring ring-2"></div>
+        <div class="core"></div>
+      </div>
+    </div>
+
+    <script>
+      function setEnergetic(status) {
+        const body = document.getElementById("body");
+        if (status) {
+          body.classList.add("energetic");
+        } else {
+          body.classList.remove("energetic");
+        }
+      }
+    </script>
+  </body>
+</html>
