@@ -1,4 +1,4 @@
-pvporcupine
+openwakeword
 vosk
 pyttsx3
 pyaudio

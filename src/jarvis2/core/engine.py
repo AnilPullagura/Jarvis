@@ -65,9 +65,8 @@ class JarvisEngine:
         self.ui_adapter = UIAdapter(self.bus, ui_components=ui_components)
 
         # Perception Layers
-        access_key = os.getenv("PICOVOICE_ACCESS_KEY")
         self.stt = WhisperSTT()
-        self.wake_listener = WakeListener(self.bus, access_key)
+        self.wake_listener = WakeListener(self.bus)
         self.speech_listener = SpeechListener(self.bus, self.stt)
         self.system_watcher = SystemWatcher(self.bus)
 

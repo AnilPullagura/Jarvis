@@ -37,26 +37,26 @@ class UIAdapter:
     async def _on_state_changed(self, event):
         state = event.payload.get("state")
         if state == "SESSION":
-            self.glow_bar.state_signal.emit("LISTENING")
-            self.tray.set_status("Listening")
+            if self.glow_bar: self.glow_bar.state_signal.emit("LISTENING")
+            if self.tray: self.tray.set_status("Listening")
         elif state == "DORMANT":
-            self.glow_bar.state_signal.emit("DORMANT")
-            self.tray.set_status("Dormant")
+            if self.glow_bar: self.glow_bar.state_signal.emit("DORMANT")
+            if self.tray: self.tray.set_status("Dormant")
 
     async def _on_plan_ready(self, event):
         # Thinking state
-        self.glow_bar.state_signal.emit("THINKING")
-        self.tray.set_status("Thinking")
+        if self.glow_bar: self.glow_bar.state_signal.emit("THINKING")
+        if self.tray: self.tray.set_status("Thinking")
 
     async def _on_tts_start(self, event):
         # Speaking state
-        self.glow_bar.state_signal.emit("SPEAKING")
-        self.tray.set_status("Speaking")
+        if self.glow_bar: self.glow_bar.state_signal.emit("SPEAKING")
+        if self.tray: self.tray.set_status("Speaking")
 
     async def _on_tts_done(self, event):
         # Return to listening
-        self.glow_bar.state_signal.emit("LISTENING")
-        self.tray.set_status("Listening")
+        if self.glow_bar: self.glow_bar.state_signal.emit("LISTENING")
+        if self.tray: self.tray.set_status("Listening")
 
     async def _on_failure(self, event):
         # Error state (Red glow or shake? For now just log)
