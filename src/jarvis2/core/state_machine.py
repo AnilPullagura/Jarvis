@@ -12,7 +12,7 @@ class StateMachine:
     Strictly controls hardware ownership (mic listeners).
     """
     SESSION_LIMIT = 1200  # 20 minutes
-    IDLE_TIMEOUT = 900   # 15 minutes
+    IDLE_TIMEOUT = 300   # 5 minutes
 
     def __init__(self, event_bus):
         self.bus = event_bus

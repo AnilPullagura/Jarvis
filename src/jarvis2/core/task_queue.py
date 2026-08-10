@@ -178,13 +178,16 @@ class TaskQueue:
         else:
             await self.bus.emit(self._create_event("TASK_FAILED", payload={"goal": task.goal, "reason": "Task execution failed."}, priority=100))
 
-    async def _wait_for_step_result(self, step_id):
+    async def _wait_for_step_result(self, step_id, timeout=120.0):
         """Wait for ObservationEngine to report back via the EventBus."""
         loop = asyncio.get_running_loop()
         self._step_futures[step_id] = loop.create_future()
         try:
-            result = await self._step_futures[step_id]
+            result = await asyncio.wait_for(self._step_futures[step_id], timeout=timeout)
             return result
+        except asyncio.TimeoutError:
+            print(f"ERROR [TaskQueue]: Step {step_id} timed out after {timeout}s.")
+            return {"success": False, "error": f"Step timed out waiting for ObservationEngine."}
         finally:
             if step_id in self._step_futures:
                 del self._step_futures[step_id]

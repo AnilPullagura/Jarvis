@@ -134,6 +134,9 @@ class JarvisEngine:
         self.bus.subscribe("TASK_COMPLETED", self._on_complete_log)
         self.bus.subscribe("TASK_FAILED", self._on_fail_log)
         
+        # System Shutdown listener
+        self.bus.subscribe("SYSTEM_SHUTDOWN", self._on_system_shutdown)
+        
         # Step 7: State Machine entry
         await asyncio.sleep(1.0) # Let subscriptions settle
         await self.state_machine.start()
@@ -173,6 +176,9 @@ class JarvisEngine:
     async def _on_fail_log(self, event):
         reason = event.payload.get("reason", "Unknown failure.")
         print(f"[-] Task Failed: {reason}\n", flush=True)
+
+    async def _on_system_shutdown(self, event):
+        await self.shutdown()
 
     async def run_forever(self):
         """Main loop that keeps the engine alive."""

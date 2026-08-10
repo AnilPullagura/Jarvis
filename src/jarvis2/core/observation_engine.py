@@ -33,7 +33,9 @@ class ObservationEngine:
                 await self.bus.emit(self._create_event("STEP_CONFIRMED", payload=event.payload, priority=80, correlation_id=event.correlation_id))
             else:
                 print(f"DEBUG [ObservationEngine]: Step FAILED verification for {worker}. Data: {data}")
-                payload = {"error": f"Verification failed for {worker}", "worker": worker}
+                payload = event.payload.copy()
+                payload["error"] = f"Verification failed for {worker}"
+                payload["worker"] = worker
                 await self.bus.emit(self._create_event("STEP_FAILED", payload=payload, priority=100, correlation_id=event.correlation_id))
                 await self._log_diagnostic(payload)
         else:

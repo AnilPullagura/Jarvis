@@ -56,6 +56,15 @@ class Commander:
             # Let it go to DORMANT normally
             await self.bus.emit(Event(type="TASK_COMPLETED", source="commander", priority=100))
             return
+            
+        if any(trigger in text for trigger in ["jarvis shutdown", "jarvis switch off", "good bye jarvis", "shuts down system", "shut down system", "shutdown system", "shutdown jarvis", "switch off jarvis"]):
+            await self.bus.emit(Event(priority=100, type="SPEAK", source="commander", payload={
+                "message": "Shutting down. Goodbye, captain."
+            }))
+            # Give TTS time to speak before cutting power
+            await asyncio.sleep(2.5)
+            await self.bus.emit(Event(priority=100, type="SYSTEM_SHUTDOWN", source="commander"))
+            return
 
         # 2. Route based on active mode
         if self.conversation_mode:

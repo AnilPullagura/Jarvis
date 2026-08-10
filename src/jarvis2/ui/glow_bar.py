@@ -84,9 +84,8 @@ class GlowBar(QWidget):
             self.rotation_speed = 12 # Waveform-like
             self.pulse_speed = 2.0 # Fast Pulse
         elif state == "DORMANT":
-            self.rotation_speed = 1 # Very slow
-            self.pulse_speed = 0.2 # Barely pulsing
-            self.glow_effect.setColor(QColor(0, 191, 255)) # Deep Sky Blue
+            self.is_active = False
+            self.hide()
         elif state == "IDLE":
             self.is_active = False
             self.hide()

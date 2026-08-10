@@ -18,9 +18,9 @@ class LLMService:
         self.rate_limit = 20.0 # seconds
         self.timeout = 60.0 # Section 3.3
 
-    async def generate(self, system_prompt: str, user_prompt: str) -> str:
+    async def generate(self, system_prompt: str, user_prompt: str, retries: int = 2) -> str:
         """
-        Generates a response from the LLM.
+        Generates a response from the LLM with retry logic.
         Enforces 20s rate limit before proceeding.
         """
         # 1. Rate Limit Enforcement
@@ -43,20 +43,27 @@ class LLMService:
             }
         }
 
-        # 3. Call Ollama (Blocking call wrapped in thread for async)
-        try:
-            loop = asyncio.get_event_loop()
-            response = await loop.run_in_executor(None, lambda: requests.post(self.url, json=payload, timeout=self.timeout))
-            response.raise_for_status()
-            
-            self.last_call_time = time.time()
-            return response.json().get("response", "").strip()
-        except Exception as e:
-            print(f"ERROR [LLMService]: Generation failed: {e}")
-            if self.bus:
-                from jarvis2.core.event_bus import Event
-                asyncio.create_task(self.bus.emit(Event(type="LLM_TIMEOUT", source="llm_service", payload={"error": str(e)}, priority=100)))
-            return f"Error: {str(e)}"
+        # 3. Call Ollama (Blocking call wrapped in thread for async) with Retries
+        loop = asyncio.get_event_loop()
+        last_error = None
+        
+        for attempt in range(retries):
+            try:
+                response = await loop.run_in_executor(None, lambda: requests.post(self.url, json=payload, timeout=self.timeout))
+                response.raise_for_status()
+                
+                self.last_call_time = time.time()
+                return response.json().get("response", "").strip()
+            except Exception as e:
+                print(f"WARNING [LLMService]: Generation attempt {attempt + 1} failed: {e}")
+                last_error = e
+                await asyncio.sleep(2) # Backoff
+                
+        print(f"ERROR [LLMService]: All generation attempts failed. Last error: {last_error}")
+        if self.bus:
+            from jarvis2.core.event_bus import Event
+            asyncio.create_task(self.bus.emit(Event(type="LLM_TIMEOUT", source="llm_service", payload={"error": str(last_error)}, priority=100)))
+        return f"Error: {str(last_error)}"
 
     async def generate_json(self, system_prompt: str, user_prompt: str, validator: Optional[Callable] = None) -> dict:
         """Robustly Extract JSON from LLM response and validate."""

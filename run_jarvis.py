@@ -59,67 +59,42 @@ def validate_environment():
 
     print("--- ENVIRONMENT VALIDATED ---\n")
 
-async def start_engine(engine):
-    """Bridge to start engine from a generic thread loop."""
-    try:
-        await engine.initialize()
-        await engine.run_forever()
-    except Exception as e:
-        import traceback
-        error_msg = traceback.format_exc()
-        print(f"CRITICAL ENGINE FAILURE:\n{error_msg}")
-        try:
-            with open("boot_error.log", "w") as f:
-                f.write(error_msg)
-        except Exception:
-            pass
-        # DO NOT call sys.exit() here.
-        # Calling sys.exit() from a background thread (not the main thread)
-        # aborts the entire process with exit code 1, killing the PyQt6 UI.
+import subprocess
+import webbrowser
 
-def run_engine_thread(engine):
-    """Thread target for Engine."""
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    loop.run_until_complete(start_engine(engine))
-
-def main():
+async def main():
     try:
         validate_environment()
         
-        # 1. Main Thread UI context (PyQt6 REQUIREMENT)
-        from PyQt6.QtWidgets import QApplication
-        from jarvis2.ui.glow_bar import GlowBar
-        from jarvis2.ui.tray import JarvisTray
+        print("Starting Next.js UI Server...")
+        ultron_dir = os.path.join(os.path.dirname(__file__), "ultron", "ultron-by-sagar-builds")
+        
+        # We start the UI server via shell
+        ui_process = subprocess.Popen(
+            ["npm", "run", "dev"], 
+            cwd=ultron_dir, 
+            shell=True
+        )
+        
         from jarvis2.core.engine import JarvisEngine
+        engine = JarvisEngine()
+        
+        def open_browser():
+            import time
+            time.sleep(4)
+            webbrowser.open("http://localhost:3000")
+        
         import threading
-
-        app = QApplication(sys.argv)
+        threading.Thread(target=open_browser, daemon=True).start()
         
-        # Icon path
-        icon_path = os.path.join(os.path.dirname(__file__), "src", "jarvis2", "ui", "jarvis_icon.png")
-        
-        # 2. Pre-initialize UI components in Main Thread (PyQt6 requires this)
-        glow_bar = GlowBar(icon_path)
-        tray = JarvisTray(icon_path, on_quit=lambda: app.quit())
-        tray.run_detached()  # Runs in background thread
-
-        # 3. Initialize Engine with UI components
-        ui_components = {
-            "glow_bar": glow_bar,
-            "tray": tray
-        }
-        engine = JarvisEngine(ui_components=ui_components)
-
-        # 4. Start Engine in background thread
-        t = threading.Thread(target=run_engine_thread, args=(engine,), daemon=True)
-        t.start()
-
-        # 5. Block Main Thread with PyQt Event Loop
-        glow_bar.show()  # Must be visible for app.exec() to hold the loop open
-        exit_code = app.exec()
-        print(f"DEBUG [Boot]: UI loop exited cleanly (code {exit_code}).", flush=True)
-        sys.exit(exit_code)
+        try:
+            await engine.initialize()
+            await engine.run_forever()
+        except asyncio.CancelledError:
+            print("Shutting down...")
+        finally:
+            ui_process.terminate()
+            
     except Exception as e:
         import traceback
         print(f"CRITICAL BOOT ERROR: {e}", flush=True)
@@ -127,4 +102,4 @@ def main():
         sys.exit(1)
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

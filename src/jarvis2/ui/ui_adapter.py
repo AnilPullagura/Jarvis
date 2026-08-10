@@ -1,29 +1,22 @@
-import sys
 import os
-import threading
+import json
 import asyncio
-from PyQt6.QtWidgets import QApplication
-from .glow_bar import GlowBar
-from .tray import JarvisTray
-from .ui_events import UIState
+import websockets
 
 class UIAdapter:
     """
-    Bridge between Jarvis 2.0 EventBus and Legacy UI assets.
-    The UI components themselves live in the Main Thread (PyQt6 requirement).
+    Bridge between Jarvis 2.0 EventBus and Web UI (Ultron).
+    Starts a WebSocket server to push state changes to connected clients.
     """
-    def __init__(self, event_bus, glow_bar=None, tray=None, ui_components: dict = None):
+    def __init__(self, event_bus, ui_components: dict = None):
         self.bus = event_bus
-        self.glow_bar = glow_bar
-        self.tray = tray
-        
-        if ui_components:
-            self.glow_bar = ui_components.get("glow_bar", self.glow_bar)
-            self.tray = ui_components.get("tray", self.tray)
+        self.clients = set()
+        self.current_state = "DORMANT"
+        self.ws_server = None
 
     def start(self):
-        """Subscribe to core events."""
-        print("DEBUG [UIAdapter]: Connecting to EventBus...")
+        """Subscribe to core events and start WS server."""
+        print("DEBUG [UIAdapter]: Connecting to EventBus and starting WS server...")
         
         # Subscribe to core events
         self.bus.subscribe("STATE_CHANGED", self._on_state_changed)
@@ -31,33 +24,68 @@ class UIAdapter:
         self.bus.subscribe("TTS_START", self._on_tts_start)
         self.bus.subscribe("TTS_DONE", self._on_tts_done)
         self.bus.subscribe("STEP_FAILED", self._on_failure)
+        self.bus.subscribe("SYSTEM_SHUTDOWN", self._on_system_shutdown)
+
+        # We start the WebSocket server asynchronously
+        asyncio.create_task(self._start_ws_server())
+
+    async def _start_ws_server(self):
+        try:
+            self.ws_server = await websockets.serve(self._ws_handler, "localhost", 8765)
+            print("DEBUG [UIAdapter]: WebSocket server running on ws://localhost:8765")
+        except Exception as e:
+            print(f"DEBUG [UIAdapter]: Failed to start WS server: {e}")
+
+    async def _ws_handler(self, websocket):
+        self.clients.add(websocket)
+        try:
+            # Send current state upon connection
+            await websocket.send(json.dumps({"state": self.current_state}))
+            async for message in websocket:
+                pass # We don't process incoming messages yet
+        except websockets.exceptions.ConnectionClosed:
+            pass
+        finally:
+            self.clients.remove(websocket)
+
+    async def _broadcast(self, state: str):
+        self.current_state = state
+        if not self.clients:
+            return
+        
+        message = json.dumps({"state": state})
+        for client in list(self.clients):
+            try:
+                await client.send(message)
+            except Exception:
+                pass
 
     # --- Event Mappings ---
+
+    async def _on_system_shutdown(self, event):
+        print("DEBUG [UIAdapter]: Forcing process exit to prevent C-extension crashes...")
+        os._exit(0)
 
     async def _on_state_changed(self, event):
         state = event.payload.get("state")
         if state == "SESSION":
-            if self.glow_bar: self.glow_bar.state_signal.emit("LISTENING")
-            if self.tray: self.tray.set_status("Listening")
+            await self._broadcast("LISTENING")
         elif state == "DORMANT":
-            if self.glow_bar: self.glow_bar.state_signal.emit("DORMANT")
-            if self.tray: self.tray.set_status("Dormant")
+            await self._broadcast("DORMANT")
 
     async def _on_plan_ready(self, event):
         # Thinking state
-        if self.glow_bar: self.glow_bar.state_signal.emit("THINKING")
-        if self.tray: self.tray.set_status("Thinking")
+        await self._broadcast("THINKING")
 
     async def _on_tts_start(self, event):
         # Speaking state
-        if self.glow_bar: self.glow_bar.state_signal.emit("SPEAKING")
-        if self.tray: self.tray.set_status("Speaking")
+        await self._broadcast("SPEAKING")
 
     async def _on_tts_done(self, event):
         # Return to listening
-        if self.glow_bar: self.glow_bar.state_signal.emit("LISTENING")
-        if self.tray: self.tray.set_status("Listening")
+        await self._broadcast("LISTENING")
 
     async def _on_failure(self, event):
-        # Error state (Red glow or shake? For now just log)
+        # Error state
         print("DEBUG [UIAdapter]: Core Failure observed by UI.")
+        await self._broadcast("ERROR")
