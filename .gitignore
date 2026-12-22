@@ -9,7 +9,7 @@ __pycache__/
 *.db-journal
 contracts/
 *.md
-!README.md
+!/README.md
 data/browser-profile/
 logs/
 models/whisper/
