@@ -9,8 +9,9 @@ __pycache__/
 *.db-journal
 contracts/
 *.md
+!README.md
 data/browser-profile/
-logs/jarvis_chroma_db/
+logs/
 models/whisper/
 models/piper/
 tmp_*
