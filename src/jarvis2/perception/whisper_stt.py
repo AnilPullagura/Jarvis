@@ -1,108 +1,91 @@
+"""Local faster-whisper Speech-to-Text engine (no cloud STT fallback)."""
+
+from __future__ import annotations
+
 import os
 import threading
+import time
+from pathlib import Path
+from typing import Optional
+
 import numpy as np
+
+from jarvis2.config import load_config, resolve_path
+
 
 class WhisperSTT:
     """
-    Real-time Whisper Speech-to-Text for Jarvis 2.0.
-    Uses faster-whisper with deferred background loading.
-    Falls back to speech_recognition if Whisper is unavailable.
+    Real-time local Whisper Speech-to-Text for Jarvis 2.0.
+    Uses faster-whisper (int8 on CPU) loaded from local models/whisper when available.
     """
-    def __init__(self, model_size="base"):
-        self.model_size = model_size
+
+    def __init__(self, model_size: Optional[str] = None, config: Optional[dict] = None):
+        cfg = config if config is not None else load_config()
+        speech_cfg = cfg.get("speech", {})
+        self.model_size = model_size or speech_cfg.get("stt_model", "base")
+        self.model_dir: Path = resolve_path(speech_cfg.get("stt_model_dir", "models/whisper"))
         self.model = None
         self._ready = threading.Event()
         self._failed = False
-        # Delay loading so PyQt6 can fully initialize its COM apartment first
         t = threading.Thread(target=self._load_model, daemon=True)
         t.start()
 
     def _load_model(self):
-        """Load Whisper model with a boot delay to allow PyQt6 to stabilize."""
-        import time
-        time.sleep(3)  # Allow PyQt6 COM apartment to fully initialize before ctranslate2 loads
+        time.sleep(1)
         try:
-            import os
-            # Set these inside the thread too — ctranslate2 checks them at load time
-            os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
-            os.environ["OMP_NUM_THREADS"] = "1"
-            os.environ["MKL_NUM_THREADS"] = "1"
-            
+            os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+            os.environ.setdefault("OMP_NUM_THREADS", "1")
+            os.environ.setdefault("MKL_NUM_THREADS", "1")
+
             from faster_whisper import WhisperModel
-            print(f"DEBUG [WhisperSTT]: Loading Whisper ({self.model_size}, int8, cpu_threads=1)...")
+
+            model_target = str(self.model_dir) if (self.model_dir.exists() and any(self.model_dir.iterdir())) else self.model_size
+            print(f"DEBUG [WhisperSTT]: Loading local faster-whisper ({model_target}, int8, cpu_threads=1)...")
             self.model = WhisperModel(
-                self.model_size,
+                model_target,
                 device="cpu",
                 compute_type="int8",
                 cpu_threads=1,
-                num_workers=1
+                num_workers=1,
+                local_files_only=self.model_dir.exists() and any(self.model_dir.iterdir()),
             )
             print("DEBUG [WhisperSTT]: Whisper loaded successfully.")
             self._failed = False
         except Exception as e:
-            print(f"WARNING [WhisperSTT]: Whisper failed to load ({e}). Will use speech_recognition fallback.")
+            print(f"WARNING [WhisperSTT]: Local Whisper failed to load ({e}).")
             self.model = None
             self._failed = True
         finally:
             self._ready.set()
 
-    def wait_until_ready(self, timeout=90):
+    def wait_until_ready(self, timeout: float = 90) -> bool:
         return self._ready.wait(timeout=timeout)
 
     @property
-    def is_ready(self):
+    def is_ready(self) -> bool:
         return self._ready.is_set()
 
     def transcribe(self, audio_data: np.ndarray) -> str:
-        """Transcribe float32 audio data at 16kHz sample rate."""
         if not self._ready.is_set():
-            print("DEBUG [WhisperSTT]: Waiting for model to load...")
             self._ready.wait(timeout=90)
-
-        if self.model and not self._failed:
-            return self._whisper_transcribe(audio_data)
-        else:
-            return self._sr_fallback_transcribe(audio_data)
-
-    def _whisper_transcribe(self, audio_data: np.ndarray) -> str:
+        if not self.model or self._failed:
+            return ""
         try:
-            # Tune Whisper for better accent handling (Section 13)
-            prompt = "I am JARVIS, a sophisticated AI. I understand South Indian English and Telugu accents. I am ready to serve the Captain. Commands: open, search, analyze, time."
+            prompt = (
+                "I am JARVIS. Commands: open, search, click, scroll, play, pause, "
+                "resume, stop, cancel, read, write, edit, research, status, yes, no."
+            )
             segments, _ = self.model.transcribe(
                 audio_data,
                 beam_size=5,
                 language="en",
                 initial_prompt=prompt,
-                vad_filter=False  # Disabled for better accent sensitivity as per archive
+                vad_filter=False,
             )
-            text = "".join([s.text for s in segments]).strip()
+            text = "".join(s.text for s in segments).strip()
             if text:
                 print(f"DEBUG [WhisperSTT]: '{text}'")
             return text
         except Exception as e:
             print(f"ERROR [WhisperSTT]: Transcription error: {e}")
-            return ""
-
-    def _sr_fallback_transcribe(self, audio_data: np.ndarray) -> str:
-        """Fallback using Google Web Speech via speech_recognition."""
-        try:
-            import speech_recognition as sr
-            import io, wave
-
-            recognizer = sr.Recognizer()
-            pcm_16 = (audio_data * 32767).astype(np.int16)
-            buf = io.BytesIO()
-            with wave.open(buf, 'wb') as wf:
-                wf.setnchannels(1)
-                wf.setsampwidth(2)
-                wf.setframerate(16000)
-                wf.writeframes(pcm_16.tobytes())
-            buf.seek(0)
-            with sr.AudioFile(buf) as source:
-                audio = recognizer.record(source)
-            text = recognizer.recognize_google(audio)
-            print(f"DEBUG [WhisperSTT] (SR fallback): '{text}'")
-            return text
-        except Exception as e:
-            print(f"DEBUG [WhisperSTT]: SR fallback failed: {e}")
             return ""

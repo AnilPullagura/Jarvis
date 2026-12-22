@@ -30,10 +30,17 @@ class ChatWorker(BaseWorker):
         # 2. Pull Context from Memory
         recent_history = self.memory.get_context(limit=6) # Last 3 turns (user+assistant)
         context_str = "\n".join([f"{entry['role'].capitalize()}: {entry['content']}" for entry in recent_history])
+        
+        long_term_memories = self.memory.semantic_search(user_query, n_results=2)
+        ltm_str = ""
+        if long_term_memories:
+            ltm_str = "RELEVANT PAST KNOWLEDGE (From Long-Term Memory):\n" + "\n".join([f"- {mem}" for mem in long_term_memories])
 
-        # 2. Build the Proactive Chat Prompt
+        # 3. Build the Proactive Chat Prompt
         system_prompt = f"""
         You are Jarvis in CONVERSATION MODE. You are a highly intelligent, empathetic, voice-first assistant.
+        
+        {ltm_str}
         
         CRITICAL RULES:
         1. BE EXTREMELY CONCISE. Your response MUST be 1 to 3 short sentences maximum. Never output long paragraphs.

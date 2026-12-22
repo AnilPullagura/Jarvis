@@ -1,17 +1,43 @@
-openwakeword
-vosk
-pyttsx3
-pyaudio
-pystray
-Pillow
-google-generativeai
-python-docx
-beautifulsoup4
-requests
-pywin32
-tavily-python
-python-dotenv
-sounddevice
-numpy
-pvrecorder
-PyQt6
+# Jarvis 2.0 Local Dependencies (no hosted AI or paid search APIs)
+# Core config, schemas, and storage
+pydantic==2.12.5
+PyYAML==6.0.3
+sqlite-vec==0.1.9
+python-dotenv==1.2.2
+
+# Local LLM & vision
+ollama==0.6.1
+mss==10.1.0
+
+# Browser automation & local research
+playwright==1.66.1
+beautifulsoup4==4.14.3
+newspaper3k==0.2.8
+readability-lxml==0.8.4.1
+lxml==6.0.2
+requests==2.32.5
+websockets==15.0.1
+
+# Local speech & wake word
+faster-whisper==1.2.1
+piper-tts==1.9.2
+openwakeword==0.6.0
+onnxruntime==1.24.3
+pvrecorder==1.2.7
+PyAudio==0.2.14
+sounddevice==0.5.5
+numpy==2.4.2
+pyttsx3==2.99
+pygame==2.6.1
+
+# Windows automation & system utilities
+uiautomation==2.0.29
+pywin32==311
+psutil==7.2.2
+python-docx==1.2.0
+pystray==0.19.5
+Pillow==12.1.1
+PyQt6==6.10.2
+
+# Testing
+pytest==8.3.5

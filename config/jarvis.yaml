@@ -1,0 +1,66 @@
+llm:
+  host: http://127.0.0.1:11434
+  model: llama3.2:latest
+  context_tokens: 4096
+  keep_alive: 10m
+  temperature: 0.1
+  timeout_seconds: 60
+
+speech:
+  stt_model: base
+  stt_model_dir: models/whisper
+  tts_engine: piper
+  piper_voice_path: models/piper/en_US-lessac-medium.onnx
+  listen_during_tasks: true
+  listen_during_tts: true
+  max_command_seconds: 60
+
+wake_word:
+  models_dir: models/openwakeword
+  model_file: hey_jarvis_v0.1.onnx
+  melspectrogram_file: melspectrogram.onnx
+  embedding_file: embedding_model.onnx
+  threshold: 0.4
+
+browser:
+  engine: chromium
+  profile_dir: data/browser-profile
+  headless: false
+  action_timeout_ms: 15000
+  max_agent_steps: 25
+  max_snapshot_elements: 120
+
+files:
+  allowed_roots:
+    - ~/Downloads/Jarvis 2.0
+    - ~/Documents
+    - ~/Desktop
+  default_output: ~/Downloads/Jarvis 2.0
+  max_read_bytes: 512000
+
+research:
+  searxng_url: http://127.0.0.1:8080
+  max_sources: 4
+  fetch_timeout_seconds: 15
+
+memory:
+  database: logs/jarvis_memory.db
+  vector_search: true
+  embedding_model: nomic-embed-text
+
+vision:
+  model: moondream
+  min_available_memory_mb: 1536
+
+agent:
+  max_steps_per_task: 25
+  max_transient_retries: 2
+  max_repeat_failures: 3
+  min_available_memory_mb: 1536
+  confirm_actions:
+    - file_overwrite
+    - file_delete
+    - file_move_overwrite
+    - git_push
+    - pull_request_create
+    - form_submission_with_external_effect

@@ -52,6 +52,13 @@ class EventBus:
             self._subscribers[event_type] = []
         self._subscribers[event_type].append(handler)
 
+    def unsubscribe(self, event_type: str, handler: Callable):
+        if event_type in self._subscribers:
+            try:
+                self._subscribers[event_type].remove(handler)
+            except ValueError:
+                pass
+
     async def emit(self, event: Event):
         now = time.time()
         

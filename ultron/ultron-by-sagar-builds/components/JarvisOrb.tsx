@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { HandTracker, type TrackerStatus } from "@/lib/handTracker";
+import { useTypewriter } from "@/lib/useTypewriter";
 
 type CameraState = "off" | "starting" | "on" | "error";
 
@@ -23,6 +24,9 @@ export default function JarvisOrb() {
   const [status, setStatus] = useState<TrackerStatus>({ hands: 0, mode: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [jarvisState, setJarvisState] = useState<string>("DORMANT");
+  const [chat, setChat] = useState<{ speaker: "user" | "jarvis"; text: string } | null>(null);
+
+  const { displayedText, isTyping } = useTypewriter(chat?.text || "");
 
   useEffect(() => {
     const ws = new WebSocket("ws://localhost:8765");
@@ -30,6 +34,7 @@ export default function JarvisOrb() {
       try {
         const data = JSON.parse(event.data);
         if (data.state) setJarvisState(data.state);
+        if (data.chat) setChat(data.chat);
       } catch (e) {}
     };
     return () => ws.close();
@@ -128,6 +133,16 @@ export default function JarvisOrb() {
       <div className="hud hud-title">
         JARVIS 2.0 <span style={{ fontSize: '0.5em', verticalAlign: 'middle', marginLeft: '10px', color: jarvisState === 'LISTENING' ? '#4CAF50' : jarvisState === 'SPEAKING' ? '#2196F3' : jarvisState === 'THINKING' ? '#FFC107' : '#9E9E9E' }}>[{jarvisState}]</span>
       </div>
+
+      {chat && (
+        <div className={`hud hud-chat ${chat.speaker}`}>
+          <div className="chat-speaker">{chat.speaker === "jarvis" ? "JARVIS" : "USER"}</div>
+          <div className="chat-text">
+            {displayedText}
+            {isTyping && <span className="chat-cursor">█</span>}
+          </div>
+        </div>
+      )}
 
       <div className="hud hud-hint">
         <div>

@@ -25,6 +25,7 @@ class UIAdapter:
         self.bus.subscribe("TTS_DONE", self._on_tts_done)
         self.bus.subscribe("STEP_FAILED", self._on_failure)
         self.bus.subscribe("SYSTEM_SHUTDOWN", self._on_system_shutdown)
+        self.bus.subscribe("USER_SPEECH", self._on_user_speech)
 
         # We start the WebSocket server asynchronously
         asyncio.create_task(self._start_ws_server())
@@ -80,6 +81,9 @@ class UIAdapter:
     async def _on_tts_start(self, event):
         # Speaking state
         await self._broadcast("SPEAKING")
+        message = event.payload.get("message")
+        if message:
+            await self._broadcast_chat("jarvis", message)
 
     async def _on_tts_done(self, event):
         # Return to listening
@@ -89,3 +93,20 @@ class UIAdapter:
         # Error state
         print("DEBUG [UIAdapter]: Core Failure observed by UI.")
         await self._broadcast("ERROR")
+
+    async def _on_user_speech(self, event):
+        text = event.payload.get("text")
+        if text:
+            await self._broadcast_chat("user", text)
+
+
+
+    async def _broadcast_chat(self, speaker: str, text: str):
+        if not self.clients:
+            return
+        message = json.dumps({"chat": {"speaker": speaker, "text": text}})
+        for client in list(self.clients):
+            try:
+                await client.send(message)
+            except Exception:
+                pass

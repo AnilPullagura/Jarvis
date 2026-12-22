@@ -2,6 +2,16 @@ junk/
 .env
 .venv/
 __pycache__/
+*.pyc
 *.log
+*.db-wal
+*.db-shm
+*.db-journal
 contracts/
 *.md
+data/browser-profile/
+logs/jarvis_chroma_db/
+models/whisper/
+models/piper/
+tmp_*
+.pytest_cache/
