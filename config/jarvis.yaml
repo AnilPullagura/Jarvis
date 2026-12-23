@@ -1,10 +1,99 @@
 llm:
   host: http://127.0.0.1:11434
-  model: llama3.2:latest
-  context_tokens: 4096
+  model: qwen3.5:4b
+  context_tokens: 8192
   keep_alive: 10m
   temperature: 0.1
-  timeout_seconds: 60
+  timeout_seconds: 90
+  prompt_budget_ratio: 0.85
+  allow_hosted: false
+  profiles:
+    executor:
+      model: qwen3.5:4b
+      num_ctx: 8192
+      num_predict: 512
+      temperature: 0.1
+      keep_alive: 10m
+      think: false
+    chat:
+      model: qwen3.5:4b
+      num_ctx: 8192
+      num_predict: 512
+      temperature: 0.6
+      keep_alive: 10m
+      think: false
+    chat_deep:
+      model: qwen3.5:9b
+      num_ctx: 12288
+      num_predict: 1536
+      temperature: 0.6
+      keep_alive: 2m
+      think: true
+      think_budget_tokens: 1024
+    planner:
+      model: qwen3.5:9b
+      num_ctx: 12288
+      num_predict: 1024
+      temperature: 0.1
+      keep_alive: 2m
+      think: true
+      think_budget_tokens: 1024
+    verifier:
+      model: qwen3.5:9b
+      num_ctx: 12288
+      num_predict: 256
+      temperature: 0.0
+      keep_alive: 2m
+      think: false
+    vision:
+      model: qwen3.5:4b
+      num_ctx: 4096
+      num_predict: 512
+      temperature: 0.1
+      keep_alive: 2m
+      think: false
+    embed:
+      model: nomic-embed-text
+      num_ctx: 2048
+      num_predict: 0
+      temperature: 0.0
+      keep_alive: 5m
+      think: false
+  fallback_profiles:
+    executor:
+      model: qwen3:4b-instruct
+      num_ctx: 8192
+      num_predict: 512
+      temperature: 0.1
+      keep_alive: 10m
+      think: false
+    planner:
+      model: qwen3:8b
+      num_ctx: 12288
+      num_predict: 1024
+      temperature: 0.1
+      keep_alive: 2m
+      think: true
+      think_budget_tokens: 1024
+    vision:
+      model: moondream
+      num_ctx: 4096
+      num_predict: 512
+      temperature: 0.1
+      keep_alive: 0
+      think: false
+  chat_routing:
+    deep_if_words_over: 40
+    deep_keywords:
+      - explain
+      - compare
+      - why
+      - plan
+      - design
+      - debug
+      - analyse
+      - analyze
+      - step by step
 
 speech:
   stt_model: base
@@ -14,6 +103,7 @@ speech:
   listen_during_tasks: true
   listen_during_tts: true
   max_command_seconds: 60
+  narration_level: milestones
 
 wake_word:
   models_dir: models/openwakeword
@@ -24,11 +114,14 @@ wake_word:
 
 browser:
   engine: chromium
+  mode: launch
+  cdp_url: http://127.0.0.1:9222
   profile_dir: data/browser-profile
   headless: false
   action_timeout_ms: 15000
-  max_agent_steps: 25
   max_snapshot_elements: 120
+  allow_eval: false
+  popup_rules: config/popup_rules.yaml
 
 files:
   allowed_roots:
@@ -46,17 +139,29 @@ research:
 memory:
   database: logs/jarvis_memory.db
   vector_search: true
+  hybrid: true
   embedding_model: nomic-embed-text
+  retrieve_on:
+    - plan
+    - blocker
 
 vision:
   model: moondream
   min_available_memory_mb: 1536
 
 agent:
-  max_steps_per_task: 25
+  max_steps_per_task: 20
+  max_task_hours: 12
+  stagnation_window: 5
   max_transient_retries: 2
   max_repeat_failures: 3
   min_available_memory_mb: 1536
+  recovery:
+    max_attempts_per_node: 3
+    max_recoveries_per_node: 5
+    network_wait_minutes: 10
+  escalation:
+    max_wait_minutes: 120
   confirm_actions:
     - file_overwrite
     - file_delete
@@ -64,3 +169,59 @@ agent:
     - git_push
     - pull_request_create
     - form_submission_with_external_effect
+
+scheduler:
+  max_background: 1
+  max_foreground: 1
+
+retention:
+  diagnostics_mb: 50
+  diagnostics_files: 5
+  failure_bundles: 20
+  keep_days: 0
+
+recording:
+  backend: auto
+  root: ~/Downloads/Jarvis 2.0/Courses
+  min_free_gb: 10
+  duration_tolerance: 0.05
+  audio_device: ""
+  segment_seconds: 300
+  detect_tts_leak: false
+
+course:
+  default_confirm: every_n
+  every_n: 3
+  stall_seconds: 20
+  monitor_interval_s: 2.0
+
+notify:
+  toast: true
+  tts: true
+
+desktop:
+  enabled: false
+  allowed_apps:
+    - chrome
+    - chromium
+    - explorer
+    - notepad
+  action_speed: balanced
+  model_speed: fast
+  max_actions_per_call: 4
+  overlay: true
+  takeover:
+    pause_on_user_input: true
+    kill_hotkey: "esc esc"
+    push_to_talk: "ctrl+alt+space"
+  screen_stream:
+    fps: 3
+    settle_ms: 300
+    stuck_seconds: 8
+  always_confirm:
+    - send_message
+    - delete_permanent
+    - purchase
+    - form_submit_external
+    - system_settings
+    - install_software

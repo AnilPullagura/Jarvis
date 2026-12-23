@@ -10,6 +10,8 @@ __pycache__/
 contracts/
 *.md
 !/README.md
+!/docs/
+!/docs/*.md
 data/browser-profile/
 logs/
 models/whisper/

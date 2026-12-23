@@ -1,4 +1,4 @@
-"""Command router and TTS echo suppression for live task control."""
+"""Command router and TTS echo suppression for live task and course control."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ CommandKind = Literal[
     "confirm_no",
     "status_question",
     "correction",
+    "course_command",
     "new_task",
 ]
 
@@ -22,11 +23,12 @@ CommandKind = Literal[
 class RoutedCommand:
     kind: CommandKind
     text: str
+    subcommand: str = ""
 
 
 _STOP_PHRASES = ("stop", "cancel", "terminate", "abort", "stop that", "cancel task", "stop task")
-_PAUSE_PHRASES = ("pause", "wait", "hold on", "pause task", "hold up")
-_RESUME_PHRASES = ("resume", "continue", "keep going", "go ahead", "carry on", "resume task")
+_PAUSE_PHRASES = ("pause", "wait", "hold on", "pause task", "hold up", "pause the course", "pause course")
+_RESUME_PHRASES = ("resume", "continue", "keep going", "go ahead", "carry on", "resume task", "resume course")
 _YES_PHRASES = ("yes", "yeah", "yep", "confirm", "approved", "approve", "proceed", "do it", "yes please")
 _NO_PHRASES = ("no", "nope", "deny", "reject", "don't", "do not", "cancel that")
 _STATUS_PATTERNS = (
@@ -38,6 +40,7 @@ _STATUS_PATTERNS = (
     "how far",
     "are you still",
     "where are you",
+    "which lesson",
 )
 _CORRECTION_PATTERNS = (
     "instead",
@@ -51,6 +54,18 @@ _CORRECTION_PATTERNS = (
     "switch to",
 )
 
+_COURSE_MAP = {
+    "skip this lesson": "skip_lesson",
+    "skip lesson": "skip_lesson",
+    "restart this lesson": "restart_lesson",
+    "restart lesson": "restart_lesson",
+    "which lesson are you on": "status",
+    "continue until done": "until_end",
+    "continue until the course ends": "until_end",
+    "stop after this lesson": "stop_after_lesson",
+    "record only": "record_only",
+}
+
 
 def _normalize(text: str) -> str:
     cleaned = re.sub(r"[^a-z0-9\s]", " ", (text or "").lower())
@@ -58,10 +73,6 @@ def _normalize(text: str) -> str:
 
 
 def is_echo(recognized_text: str, spoken_text: str, overlap_threshold: float = 0.7) -> bool:
-    """
-    Detect whether recognized microphone text is likely Jarvis's own TTS playback.
-    Returns True if normalized text matches or heavily overlaps spoken_text.
-    """
     rec = _normalize(recognized_text)
     spk = _normalize(spoken_text)
     if not rec or not spk:
@@ -84,15 +95,11 @@ def route_command(
     task_active: bool = False,
     waiting_confirmation: bool = False,
 ) -> RoutedCommand:
-    """
-    Route a user utterance into a control command, correction, status query, or new task.
-    """
     raw = (text or "").strip()
     norm = _normalize(raw)
     if not norm:
         return RoutedCommand(kind="new_task", text=raw)
 
-    # Strip optional leading "jarvis"
     stripped = re.sub(r"^jarvis\s+", "", norm).strip()
 
     if waiting_confirmation:
@@ -100,6 +107,11 @@ def route_command(
             return RoutedCommand(kind="confirm_yes", text=raw)
         if stripped in _NO_PHRASES or stripped.startswith("no "):
             return RoutedCommand(kind="confirm_no", text=raw)
+
+    # Course control commands (Phase 4.6)
+    for phrase, subcmd in _COURSE_MAP.items():
+        if phrase in stripped:
+            return RoutedCommand(kind="course_command", text=raw, subcommand=subcmd)
 
     if stripped in _STOP_PHRASES or (task_active and stripped.startswith(("stop ", "cancel "))):
         return RoutedCommand(kind="stop", text=raw)

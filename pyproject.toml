@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jarvis2"
+version = "2.1.0"
+description = "100% local resilient autonomous Windows voice and desktop assistant"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["_legacy", "node_modules", ".next", ".venv", "__pycache__", "ultron", "data", "logs", "models"]
+pythonpath = ["src"]
+addopts = "-q"
+markers = [
+    "slow: requires live Ollama inference or extended runtime",
+    "browser: requires real Chromium via Playwright",
+    "windows: requires Windows desktop/UI Automation or Win32 APIs",
+]

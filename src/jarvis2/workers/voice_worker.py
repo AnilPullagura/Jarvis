@@ -37,7 +37,12 @@ class VoiceWorker:
         self.last_message = ""
         self.last_speech_time = 0.0
         self.conversation_mode = False
+        self.silent_mode = False
         self._piper_voice = None
+
+    def set_silent(self, enabled: bool) -> None:
+        """Suppress audible TTS (e.g. while recording) so narration never contaminates capture (G18)."""
+        self.silent_mode = bool(enabled)
 
     async def start(self):
         self._running = True
@@ -104,6 +109,9 @@ class VoiceWorker:
         self._enqueue("Alright, I've cancelled that.")
 
     def _enqueue(self, message: str):
+        if self.silent_mode:
+            print(f'VOICE (Muted during recording): "{message}"')
+            return
         now = time.time()
         if message == self.last_message and (now - self.last_speech_time) < 2.0:
             return

@@ -1,0 +1,42 @@
+# Deterministic popup/overlay dismissal rules (Phase 1.6)
+# Checked every ~3s during active skills with zero LLM calls.
+rules:
+  - name: cookie_accept_all
+    action: click_selector
+    selectors:
+      - 'button[id*="accept" i]'
+      - 'button[aria-label*="accept all" i]'
+      - '[data-testid="cookie-accept"]'
+    text_patterns:
+      - "accept all"
+      - "accept cookies"
+      - "i agree"
+  - name: still_watching_continue
+    action: click_selector
+    selectors:
+      - '#still-watching-continue'
+      - '[data-testid="still-watching-continue"]'
+      - 'button[aria-label*="continue watching" i]'
+    text_patterns:
+      - "continue watching"
+      - "yes, continue"
+      - "i'm still watching"
+  - name: skip_ad
+    action: click_selector
+    selectors:
+      - '.ytp-ad-skip-button'
+      - '.ytp-skip-ad-button'
+      - '[data-testid="skip-ad"]'
+    text_patterns:
+      - "skip ad"
+      - "skip"
+  - name: dismiss_newsletter_modal
+    action: click_selector
+    selectors:
+      - '[role="dialog"] button[aria-label="Close" i]'
+      - '.modal .close'
+      - '[data-testid="modal-close"]'
+    text_patterns:
+      - "no thanks"
+      - "not now"
+      - "maybe later"

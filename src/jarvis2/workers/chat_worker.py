@@ -1,115 +1,112 @@
+"""Conversation mode ChatWorker with rule-based chat/chat_deep routing & thinking strip (6.4b)."""
+
+from __future__ import annotations
+
 import asyncio
-from typing import Dict, Any
+from typing import Any, Dict, Optional
+
+from jarvis2.config import load_config
+from jarvis2.core.cancel_token import token as global_token
+from jarvis2.services.llm_service import strip_thinking
 from jarvis2.workers.base_worker import BaseWorker, WorkerResult
 
+_STABLE_PERSONA = (
+    "You are Jarvis, a concise, helpful, voice-first local AI assistant. "
+    "Respond in 1 to 3 short spoken sentences unless the user asks for detail. "
+    "Output only plain spoken text — no markdown, lists, asterisks, JSON, or thinking tags."
+)
+
+
+def route_chat_profile(query: str, config: Optional[Dict[str, Any]] = None) -> str:
+    """Route short/simple chat to 'chat' (fast, no-think) and analytical queries to 'chat_deep'."""
+    cfg = config if config is not None else load_config()
+    routing = cfg.get("llm", {}).get("chat_routing", {})
+    deep_words = int(routing.get("deep_if_words_over", 40))
+    keywords = [str(k).lower() for k in routing.get("deep_keywords", [])]
+    text = (query or "").strip()
+    lower = text.lower()
+    if "think about it" in lower or len(text.split()) > deep_words:
+        return "chat_deep"
+    if any(kw in lower for kw in keywords):
+        return "chat_deep"
+    return "chat"
+
+
 class ChatWorker(BaseWorker):
-    """
-    The Storyteller: Conversation Mode Worker for Jarvis 2.0.
-    Handles fluid, continuous conversation using MemoryLayer context.
-    Proactively offers logical next steps.
-    """
-    def __init__(self, event_bus, llm_service, memory_layer):
+    def __init__(self, event_bus, llm_service, memory_layer, config: Optional[Dict[str, Any]] = None):
         super().__init__(event_bus)
         self.llm = llm_service
         self.memory = memory_layer
+        self.config = config if config is not None else load_config()
         self.bus.subscribe("EXECUTE_STEP", self._on_execute_step)
 
     async def validate(self, params: Dict[str, Any]) -> bool:
         return bool(params.get("user_query"))
 
     async def execute(self, params: Dict[str, Any]) -> WorkerResult:
-        from jarvis2.core.cancel_token import token
-        if token.is_cancelled():
+        if global_token.is_cancelled():
             return WorkerResult(success=False, error="Task cancelled by user.")
 
-        user_query = params.get("user_query")
-        
-        # 1. Save user query to STM so Jarvis remembers the current context
-        self.memory.add_to_stm("user", user_query)
-        
-        # 2. Pull Context from Memory
-        recent_history = self.memory.get_context(limit=6) # Last 3 turns (user+assistant)
-        context_str = "\n".join([f"{entry['role'].capitalize()}: {entry['content']}" for entry in recent_history])
-        
-        long_term_memories = self.memory.semantic_search(user_query, n_results=2)
-        ltm_str = ""
-        if long_term_memories:
-            ltm_str = "RELEVANT PAST KNOWLEDGE (From Long-Term Memory):\n" + "\n".join([f"- {mem}" for mem in long_term_memories])
+        user_query = str(params.get("user_query", "")).strip()
+        profile = route_chat_profile(user_query, self.config)
 
-        # 3. Build the Proactive Chat Prompt
-        system_prompt = f"""
-        You are Jarvis in CONVERSATION MODE. You are a highly intelligent, empathetic, voice-first assistant.
-        
-        {ltm_str}
-        
-        CRITICAL RULES:
-        1. BE EXTREMELY CONCISE. Your response MUST be 1 to 3 short sentences maximum. Never output long paragraphs.
-        2. DO NOT output JSON. Output only the spoken text you want to say.
-        3. BE PROACTIVE: End your short response with a quick question suggesting a logical next step.
-        4. Read the conversation history carefully. If the user says something short like "yes" or "ok", they are agreeing to YOUR LAST SUGGESTION in the history.
-        5. Keep responses fluid and natural for text-to-speech. No lists, asterisks, markdown, or code blocks.
-        
-        RECENT CONVERSATION HISTORY (Pay close attention to what Assistant just offered before the User's latest reply):
-        {context_str}
-        """
+        # Prefix-cacheable order: stable persona -> retrieved memories (<=3) -> last <=6 turns
+        ltm = self.memory.semantic_search(user_query, n_results=3) if self.memory else []
+        recent = self.memory.get_context(limit=6) if self.memory else []
+
+        system_prompt = _STABLE_PERSONA
+        if ltm:
+            system_prompt += "\n\nRELEVANT MEMORY:\n" + "\n".join(f"- {m[:240]}" for m in ltm)
+
+        history = [{"role": e["role"], "content": e["content"]} for e in recent if e.get("role") in ("user", "assistant")]
+
+        if self.memory:
+            self.memory.add_to_stm("user", user_query)
 
         try:
-            # 3. Generate Response
-            print("DEBUG [ChatWorker]: Generating conversational response...")
-            # Force brevity and context binding into the user prompt directly
-            strict_query = f"User said: '{user_query}'\n(CRITICAL INSTRUCTION: Respond directly to this keeping the history in mind. Response MUST be 1-2 tiny sentences. End with a proactive question.)"
-            response = await self.llm.generate(system_prompt, strict_query)
-            
+            chunks = []
+            if hasattr(self.llm, "stream_chat"):
+                async for chunk in self.llm.stream_chat(system_prompt, user_query, history=history, profile=profile):
+                    chunks.append(chunk)
+                response = strip_thinking("".join(chunks))
+            else:
+                response = strip_thinking(await self.llm.generate(system_prompt, user_query, profile=profile))
+
             if not response:
                 raise ValueError("Empty response from LLM")
-                
-            # 5. Save JARVIS response to STM
-            self.memory.add_to_stm("assistant", response)
-                
-            # 6. Speak the response
+
+            if self.memory:
+                self.memory.add_to_stm("assistant", response)
+
             await self.bus.emit(self._create_event("SPEAK", payload={"message": response}, priority=90))
-            
-            # 7. The Magic Trick: Force the SpeechListener back on!
-            # Instead of going DORMANT, we trick the system into thinking we just heard the wake word.
-            # This keeps the conversation flowing without needing to say "Jarvis" again.
-            # Give VoiceWorker a tiny moment to finish speaking or start speaking
-            async def _wake_after_delay():
-                await asyncio.sleep(0.5)
-                from jarvis2.core.event_bus import Event
-                await self.bus.emit(Event(type="WAKE_WORD_DETECTED", source="chat_worker", priority=100))
-                
-            asyncio.create_task(_wake_after_delay())
-
-            return WorkerResult(success=True, data={"response": response})
-
+            return WorkerResult(success=True, data={"response": response, "profile": profile})
         except Exception as e:
-            print(f"ERROR [ChatWorker]: Conversation failed: {e}")
-            await self.bus.emit(self._create_event("SPEAK", payload={"message": "I lost my train of thought. Let's start over."}))
+            print(f"ERROR [ChatWorker]: {e}")
+            await self.bus.emit(self._create_event("SPEAK", payload={"message": "I hit an error generating a reply."}))
             return WorkerResult(success=False, error=str(e))
 
     async def _on_execute_step(self, event):
-        worker_name = event.payload.get("worker")
-        if worker_name != "ChatWorker":
+        if event.payload.get("worker") != "ChatWorker":
             return
-
         params = event.payload.get("params", {})
         if not await self.validate(params):
-            await self.bus.emit(self._create_event("STEP_RESULT", payload={
-                "task_id": event.payload["task_id"],
-                "step_id": event.payload["step_id"],
-                "success": False,
-                "error": "No user query provided."
-            }, priority=100))
+            await self.bus.emit(
+                self._create_event(
+                    "STEP_RESULT",
+                    payload={"task_id": event.payload["task_id"], "step_id": event.payload["step_id"], "success": False, "error": "No user query provided."},
+                    priority=100,
+                )
+            )
             return
-
         result = await self.execute(params)
-        await self.bus.emit(self._create_event("STEP_RESULT", payload={
-            "task_id": event.payload["task_id"],
-            "step_id": event.payload["step_id"],
-            "success": result.success,
-            "data": result.data,
-            "error": result.error
-        }, priority=80, correlation_id=event.correlation_id))
+        await self.bus.emit(
+            self._create_event(
+                "STEP_RESULT",
+                payload={"task_id": event.payload["task_id"], "step_id": event.payload["step_id"], "success": result.success, "data": result.data, "error": result.error},
+                priority=80,
+                correlation_id=event.correlation_id,
+            )
+        )
 
     def _create_event(self, event_type, payload=None, priority=80, correlation_id=""):
         from jarvis2.core.event_bus import Event

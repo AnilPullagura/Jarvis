@@ -1,0 +1,9 @@
+# Default policy for CourseRunner skill (Phase 4.4)
+confirm_mode: every_n      # each_lesson | every_n | until_end
+n: 3
+max_lessons_per_run: 50
+skip_quizzes: true
+on_locked: skip            # skip | notify
+speed: 1.0
+quiet_hours: null
+max_hours: 12.0
