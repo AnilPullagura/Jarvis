@@ -75,7 +75,9 @@ async def _attach_console_listeners(engine: JarvisEngine) -> None:
         ("TASK_CANCELLED", "CANCEL"),
         ("OVERLAY_UPDATE", "OVERLAY"),
     ):
-        engine.bus.subscribe(ev_type, lambda e, lbl=label: _log(lbl, e))
+        async def _handler(e, lbl=label):
+            await _log(lbl, e)
+        engine.bus.subscribe(ev_type, _handler)
 
 
 def _parse_tool_args(raw_parts: list[str]) -> dict:

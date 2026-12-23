@@ -156,11 +156,11 @@ class EventBus:
 
     async def _safe_dispatch(self, handler, event):
         try:
-            if asyncio.iscoroutinefunction(handler):
-                await handler(event)
-            else:
-                handler(event)
+            import inspect
+            result = handler(event)
+            if inspect.isawaitable(result):
+                await result
         except Exception as e:
             import traceback
-            print(f"ERROR [EventBus]: Handler {handler.__name__} failed for {event.type}: {e}")
+            print(f"ERROR [EventBus]: Handler {getattr(handler, '__name__', handler)} failed for {event.type}: {e}")
             traceback.print_exc()
