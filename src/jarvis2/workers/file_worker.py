@@ -240,7 +240,8 @@ class FileWorker(BaseWorker):
             return WorkerResult(success=False, error=f"Not a file: {target}", recoverable=False)
 
         size = target.stat().st_size
-        max_bytes = int(params.get("max_bytes", self.max_read_bytes))
+        raw_max = params.get("max_bytes")
+        max_bytes = int(raw_max) if raw_max is not None else self.max_read_bytes
         truncated = size > max_bytes
         with open(target, "r", encoding="utf-8", errors="replace") as f:
             content = f.read(max_bytes)
@@ -291,7 +292,8 @@ class FileWorker(BaseWorker):
         if not query:
             return WorkerResult(success=False, error="Missing search query.", recoverable=False)
 
-        limit = int(params.get("limit", 25))
+        raw_limit = params.get("limit")
+        limit = int(raw_limit) if raw_limit is not None else 25
         raw_root = params.get("path") or params.get("directory")
         if raw_root:
             resolved_root = self._resolve_sandboxed_path(raw_root)

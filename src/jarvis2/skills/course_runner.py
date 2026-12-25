@@ -60,11 +60,13 @@ class CourseRunner(Skill):
         memory_layer=None,
         notify_service=None,
         config: Optional[Dict[str, Any]] = None,
+        agent_handoff=None,
     ):
         self.session = browser_session
         self.recorder = recorder
         self.memory = memory_layer
         self.notify = notify_service
+        self.agent_handoff = agent_handoff
         cfg = config if config is not None else load_config()
         c_cfg = cfg.get("course", {})
         self.stall_seconds = float(c_cfg.get("stall_seconds", 20.0))
@@ -235,6 +237,13 @@ class CourseRunner(Skill):
         else:
             course_id = f"c-{uuid.uuid4().hex[:8]}"
             course_title, lessons = await self.discover_lessons(course_url)
+            # D2: agent hand-off when deterministic discovery finds no lessons
+            if not lessons and self.agent_handoff is not None:
+                try:
+                    await self.agent_handoff(f"Discover lesson links on {course_url}")
+                    course_title, lessons = await self.discover_lessons(course_url)
+                except Exception:
+                    pass
             if self.memory:
                 self.memory.save_course(
                     {"id": course_id, "root_task_id": task_id, "url": course_url, "title": course_title, "host": host, "policy": self.policy.__dict__, "status": "active"}

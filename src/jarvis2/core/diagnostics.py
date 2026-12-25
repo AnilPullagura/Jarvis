@@ -44,7 +44,10 @@ def redact_sensitive(obj: Any, max_str_len: int = 1000) -> Any:
         cleaned: Dict[str, Any] = {}
         for k, v in obj.items():
             key_lower = str(k).lower()
-            if any(part in key_lower for part in _SENSITIVE_KEY_PARTS):
+            if any(part in key_lower for part in _SENSITIVE_KEY_PARTS) and not (
+                key_lower in ("prompt_tokens", "tokens_in", "tokens_out", "think_budget_tokens", "context_tokens")
+                and isinstance(v, (int, float))
+            ):
                 cleaned[str(k)] = "[REDACTED]"
             elif key_lower in ("html", "page_html", "cookies", "raw_page"):
                 cleaned[str(k)] = "[OMITTED]"

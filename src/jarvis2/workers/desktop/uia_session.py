@@ -144,3 +144,37 @@ class UIASession:
         import uiautomation as auto
         auto.SendKeys(combo)
         return {"ok": True, "combo": combo}
+
+    def wait_for(self, mode: str, value: Optional[str] = None, timeout_ms: int = 10000) -> Dict[str, Any]:
+        """Wait for a desktop window, element name, or screen idle settle (A9)."""
+        import time
+        deadline = time.time() + (max(100, int(timeout_ms)) / 1000.0)
+        m = mode.lower()
+        if m == "idle":
+            import mss
+            from jarvis2.perception.screen_stream import ScreenDiffTracker
+            tracker = ScreenDiffTracker(settle_ms=300, stuck_seconds=max(1.0, timeout_ms / 1000.0))
+            with mss.mss() as sct:
+                while time.time() < deadline:
+                    raw = bytes(sct.grab(sct.monitors[1]).rgb)
+                    ev = tracker.push_frame(raw)
+                    if ev and ev.kind == "SCREEN_SETTLED":
+                        return {"ok": True, "mode": "idle", "settled": True}
+                    time.sleep(0.15)
+            raise TimeoutError(f"desktop_wait_for(idle) timed out after {timeout_ms}ms")
+
+        import uiautomation as auto
+        while time.time() < deadline:
+            if m == "window" and value:
+                win = auto.WindowControl(searchDepth=1, SubName=value)
+                if win.Exists(0):
+                    return {"ok": True, "mode": "window", "window": win.Name}
+            elif m == "element" and value:
+                snap = self.snapshot()
+                for el in snap["elements"]:
+                    if value.lower() in el.get("name", "").lower():
+                        return {"ok": True, "mode": "element", "element": el, "snapshot_id": snap["snapshot_id"]}
+            else:
+                raise ValueError(f"Unsupported desktop_wait_for mode '{mode}' or missing value.")
+            time.sleep(0.25)
+        raise TimeoutError(f"desktop_wait_for({mode}={value!r}) timed out after {timeout_ms}ms")

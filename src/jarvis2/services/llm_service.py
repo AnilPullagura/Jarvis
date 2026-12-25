@@ -1,10 +1,11 @@
-"""Local Ollama LLM service with profiles, structured output, thinking-strip, and token guards."""
+"""Local Ollama LLM service with profiles, stream-abort timeouts (A5), think budget (B7), and fallback status (B8)."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import re
+import threading
 import time
 from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple, Type
 
@@ -27,10 +28,8 @@ def strip_thinking(text: str) -> str:
     if not text:
         return ""
     cleaned = _THINK_TAG_RE.sub("", text)
-    # Handle unclosed trailing <think> tag if truncated
     if "<think>" in cleaned.lower():
-        idx = cleaned.lower().find("<think>")
-        cleaned = cleaned[:idx]
+        cleaned = cleaned[: cleaned.lower().find("<think>")]
     return cleaned.strip()
 
 
@@ -48,11 +47,14 @@ def _extract_json_object(raw: str) -> Optional[Any]:
         return None
 
 
+def _is_iterator(obj: Any) -> bool:
+    return hasattr(obj, "__iter__") and not isinstance(obj, (dict, str, bytes))
+
+
 class LLMService:
     """
     Asynchronous service for local Ollama chat, profiles, structured JSON-schema output,
-    tool calling, streaming, and embeddings.
-    Enforces single concurrent local generation and constant per-profile options (G17).
+    tool calling, streaming with real abort (A5), and embeddings.
     """
 
     def __init__(
@@ -77,14 +79,15 @@ class LLMService:
         self.allow_hosted = bool(llm_cfg.get("allow_hosted", False))
         self.profiles: Dict[str, Dict[str, Any]] = dict(llm_cfg.get("profiles", {}))
         self.fallback_profiles: Dict[str, Dict[str, Any]] = dict(llm_cfg.get("fallback_profiles", {}))
-        self.min_available_memory_mb = float(
-            cfg.get("agent", {}).get("min_available_memory_mb", 1536)
-        )
+        self.min_available_memory_mb = float(cfg.get("agent", {}).get("min_available_memory_mb", 1536))
         self.embedding_model = cfg.get("memory", {}).get("embedding_model", "nomic-embed-text")
         self.diagnostics_path = diagnostics_path
         self._client = client
+        self._is_fake_client = client is not None
         self._installed_models_cache: Optional[set[str]] = None
         self._resolved_cache: Dict[str, str] = {}
+        self._fallback_reasons: Dict[str, str] = {}
+        self._warned_profiles: set[str] = set()
         self._last_prompt_eval_count: int = 0
         self._semaphore = asyncio.Semaphore(1)
 
@@ -98,6 +101,27 @@ class LLMService:
             self._client = ollama.Client(host=self.host, timeout=self.timeout)
         return self._client
 
+    def refresh_models(self) -> set[str]:
+        """Refresh installed-model cache and clear resolved fallback cache (B8)."""
+        self._installed_models_cache = None
+        self._resolved_cache.clear()
+        self._fallback_reasons.clear()
+        self._warned_profiles.clear()
+        return self._list_installed_models()
+
+    def get_active_model_status(self, profile: str = "executor") -> Dict[str, Any]:
+        """Report configured vs active model and fallback reason (B8)."""
+        prof = self.get_profile(profile)
+        active = self._resolve_model_for_profile(profile)
+        reason = self._fallback_reasons.get(profile)
+        return {
+            "profile": profile,
+            "configured_model": prof.get("model", self.model),
+            "active_model": active,
+            "using_fallback": reason is not None,
+            "fallback_reason": reason,
+        }
+
     def _list_installed_models(self) -> set[str]:
         if self._client is not None:
             return set()
@@ -107,7 +131,11 @@ class LLMService:
             client = self._get_client()
             tags = client.list()
             data = tags.model_dump() if hasattr(tags, "model_dump") else dict(tags)
-            names = {str(m.get("model") or m.get("name")) for m in data.get("models", []) if (m.get("model") or m.get("name"))}
+            names = {
+                str(m.get("model") or m.get("name"))
+                for m in data.get("models", [])
+                if (m.get("model") or m.get("name"))
+            }
             self._installed_models_cache = names
             return names
         except Exception:
@@ -126,7 +154,6 @@ class LLMService:
         return None
 
     def get_profile(self, profile_name: Optional[str] = None) -> Dict[str, Any]:
-        """Return effective constant options for a named profile with safe local fallback."""
         name = profile_name or "executor"
         base = dict(
             self.profiles.get(
@@ -141,12 +168,18 @@ class LLMService:
                 },
             )
         )
-        # RAM guard: degrade heavy planner/chat_deep profiles to executor/fallback when low RAM
         if name in ("planner", "chat_deep", "verifier") and is_memory_low(self.min_available_memory_mb):
             fb = self.fallback_profiles.get("executor") or self.profiles.get("executor")
             if fb:
+                self._fallback_reasons[name] = "low available RAM"
                 base = dict(fb)
         return base
+
+    def _record_fallback(self, profile: str, wanted: str, chosen: str, reason: str) -> None:
+        self._fallback_reasons[profile] = f"{wanted} -> {chosen} ({reason})"
+        if profile not in self._warned_profiles:
+            self._warned_profiles.add(profile)
+            print(f"WARNING [LLMService]: Profile '{profile}' running on fallback '{chosen}' instead of '{wanted}' ({reason}).", flush=True)
 
     def _resolve_model_for_profile(self, profile_name: Optional[str] = None) -> str:
         name = profile_name or "executor"
@@ -164,23 +197,24 @@ class LLMService:
             self._resolved_cache[name] = matched
             return matched
 
-        # Try configured fallback profile
         fb = self.fallback_profiles.get(name) or self.fallback_profiles.get("executor")
         if fb:
             fb_match = self._match_installed(str(fb.get("model", "")), installed)
             if fb_match:
                 self._resolved_cache[name] = fb_match
+                self._record_fallback(name, wanted, fb_match, "primary model not pulled")
                 return fb_match
 
-        # Fall back to any installed local chat model (never embed/vision unless vision profile)
         if name != "vision" and installed:
-            for candidate in ("llama3.2:latest", "qwen3.5:4b", "qwen3:4b-instruct", "qwen3:8b"):
+            for candidate in ("qwen3:4b-instruct", "llama3.2:latest", "qwen3.5:4b", "qwen3:8b"):
                 if candidate in installed:
                     self._resolved_cache[name] = candidate
+                    self._record_fallback(name, wanted, candidate, "configured model missing")
                     return candidate
             for candidate in sorted(installed):
                 if "embed" not in candidate and "moondream" not in candidate:
                     self._resolved_cache[name] = candidate
+                    self._record_fallback(name, wanted, candidate, "configured model missing")
                     return candidate
 
         return wanted
@@ -198,6 +232,11 @@ class LLMService:
             "num_ctx": int(prof.get("num_ctx", self.context_tokens)),
         }
         np_val = num_predict if num_predict is not None else prof.get("num_predict")
+        # B7: ensure thinking tokens never truncate JSON/final output
+        think_budget = prof.get("think_budget_tokens")
+        if prof.get("think") and think_budget:
+            min_predict = int(think_budget) + 512
+            np_val = max(int(np_val or 0), min_predict)
         if np_val is not None and int(np_val) > 0:
             opts["num_predict"] = int(np_val)
         return opts
@@ -209,7 +248,7 @@ class LLMService:
         est = max(1, int((total_chars + 2) / 3.5))
         limit = int(num_ctx * self.prompt_budget_ratio)
         if est > limit:
-            raise ValueError(f"Prompt budget exceeded: ~{est} tokens > {limit} ({int(self.prompt_budget_ratio*100)}% of num_ctx={num_ctx}).")
+            raise ValueError(f"Prompt budget exceeded: ~{est} tokens > {limit} ({int(self.prompt_budget_ratio * 100)}% of num_ctx={num_ctx}).")
         return est
 
     def _log_latency(
@@ -234,6 +273,59 @@ class LLMService:
             log_path=self.diagnostics_path,
         )
 
+    def _run_chat_abortable(
+        self,
+        client: Any,
+        kwargs: Dict[str, Any],
+        abort_event: threading.Event,
+    ) -> Dict[str, Any]:
+        """
+        Execute Ollama chat using streaming when real client is present so timeout/abort
+        closes the underlying HTTP stream instead of leaving a zombie CPU generation (A5).
+        Also supports non-streaming dict responses from fake test clients.
+        """
+        # Try streaming first on real Ollama clients (or fakes that support stream=True)
+        use_stream = not self._is_fake_client
+        call_kwargs = dict(kwargs)
+        call_kwargs["stream"] = use_stream
+        resp = client.chat(**call_kwargs)
+
+        if not _is_iterator(resp):
+            return resp.model_dump() if hasattr(resp, "model_dump") else dict(resp)
+
+        content_parts: List[str] = []
+        tool_calls: List[Any] = []
+        last_meta: Dict[str, Any] = {}
+        try:
+            for chunk in resp:
+                if abort_event.is_set():
+                    close_fn = getattr(resp, "close", None)
+                    if callable(close_fn):
+                        close_fn()
+                    raise TimeoutError("Ollama stream aborted due to timeout/cancellation.")
+                data = chunk.model_dump() if hasattr(chunk, "model_dump") else dict(chunk)
+                msg = data.get("message") or {}
+                if msg.get("content"):
+                    content_parts.append(str(msg["content"]))
+                if msg.get("tool_calls"):
+                    tool_calls.extend(msg["tool_calls"])
+                for key in ("prompt_eval_count", "eval_count", "load_duration", "done"):
+                    if key in data:
+                        last_meta[key] = data[key]
+        finally:
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                try:
+                    close_fn()
+                except Exception:
+                    pass
+
+        merged_msg: Dict[str, Any] = {"role": "assistant", "content": "".join(content_parts)}
+        if tool_calls:
+            merged_msg["tool_calls"] = tool_calls
+        last_meta["message"] = merged_msg
+        return last_meta
+
     async def chat(
         self,
         messages: List[Dict[str, Any]],
@@ -244,19 +336,19 @@ class LLMService:
         temperature: Optional[float] = None,
         num_predict: Optional[int] = None,
         retries: int = 2,
+        timeout: Optional[float] = None,
     ) -> Dict[str, Any]:
-        """Call Ollama chat API with profile options, budget guard, semaphore, and retries."""
         prof = self.get_profile(profile)
         model_name = self._resolve_model_for_profile(profile)
         opts = self._build_options_for_profile(profile, temperature=temperature, num_predict=num_predict)
         est_tokens = self._check_prompt_budget(messages, tools, int(opts["num_ctx"]))
+        eff_timeout = float(timeout if timeout is not None else self.timeout)
 
         loop = asyncio.get_running_loop()
         client = self._get_client()
         kwargs: Dict[str, Any] = {
             "model": model_name,
             "messages": messages,
-            "stream": False,
             "keep_alive": prof.get("keep_alive", self.keep_alive),
             "options": opts,
         }
@@ -264,7 +356,6 @@ class LLMService:
             kwargs["tools"] = tools
         if response_format is not None:
             kwargs["format"] = response_format
-        # Pass think flag only when explicitly configured on Qwen3/3.5-style models
         if "think" in prof and any(tag in model_name.lower() for tag in ("qwen3", "bonsai", "mimo", "ornith", "lfm3")):
             kwargs["think"] = bool(prof["think"])
 
@@ -272,12 +363,10 @@ class LLMService:
         async with self._semaphore:
             for attempt in range(max(1, retries + 1)):
                 t0 = time.perf_counter()
+                abort_event = threading.Event()
+                fut = loop.run_in_executor(None, self._run_chat_abortable, client, kwargs, abort_event)
                 try:
-                    response = await asyncio.wait_for(
-                        loop.run_in_executor(None, lambda: client.chat(**kwargs)),
-                        timeout=self.timeout,
-                    )
-                    data = response.model_dump() if hasattr(response, "model_dump") else dict(response)
+                    data = await asyncio.wait_for(asyncio.shield(fut), timeout=eff_timeout)
                     tokens_in = int(data.get("prompt_eval_count") or est_tokens)
                     tokens_out = int(data.get("eval_count") or 0)
                     self._last_prompt_eval_count = tokens_in
@@ -291,31 +380,31 @@ class LLMService:
                             "tokens_in": tokens_in,
                             "tokens_out": tokens_out,
                             "load_duration_ns": data.get("load_duration"),
+                            "using_fallback": profile in self._fallback_reasons,
                             "attempt": attempt + 1,
                         },
                     )
                     return data
+                except asyncio.TimeoutError:
+                    abort_event.set()
+                    # Wait briefly for stream close before releasing semaphore (prevents zombie overlap!)
+                    try:
+                        await asyncio.wait_for(fut, timeout=2.0)
+                    except Exception:
+                        pass
+                    last_error = TimeoutError(f"Ollama generation timed out after {eff_timeout}s.")
+                    self._log_latency("chat", t0, "timeout", error=str(last_error), extra={"llm_profile": profile, "model": model_name})
                 except Exception as e:
+                    abort_event.set()
                     last_error = e
-                    self._log_latency(
-                        "chat",
-                        t0,
-                        "error",
-                        error=str(e),
-                        extra={"llm_profile": profile, "model": model_name, "attempt": attempt + 1},
-                    )
+                    self._log_latency("chat", t0, "error", error=str(e), extra={"llm_profile": profile, "model": model_name, "attempt": attempt + 1})
                     if attempt < retries:
-                        await asyncio.sleep(min(1.0 * (attempt + 1), 2.0))
+                        await asyncio.sleep(min(0.5 * (attempt + 1), 1.5))
 
         if self.bus:
             from jarvis2.core.event_bus import Event
             await self.bus.emit(
-                Event(
-                    type="LLM_TIMEOUT",
-                    source="llm_service",
-                    payload={"error": str(last_error), "profile": profile},
-                    priority=100,
-                )
+                Event(type="LLM_TIMEOUT", source="llm_service", payload={"error": str(last_error), "profile": profile}, priority=100)
             )
         raise RuntimeError(f"Ollama chat failed after retries: {last_error}")
 
@@ -334,8 +423,7 @@ class LLMService:
         ]
         try:
             response = await self.chat(messages, profile=profile, retries=retries, num_predict=num_predict)
-            msg = response.get("message") or {}
-            return strip_thinking(str(msg.get("content", "")))
+            return strip_thinking(str((response.get("message") or {}).get("content", "")))
         except Exception as e:
             print(f"ERROR [LLMService]: {e}")
             return f"Error: {e}"
@@ -349,7 +437,6 @@ class LLMService:
         profile: str = "planner",
         retries: int = 1,
     ) -> Tuple[Optional[BaseModel], Optional[str]]:
-        """Request JSON conforming to a Pydantic schema via Ollama `format`."""
         json_schema = schema.model_json_schema()
         messages = [
             {"role": "system", "content": system_prompt + "\nReturn ONLY valid JSON matching the schema."},
@@ -386,7 +473,6 @@ class LLMService:
         *,
         profile: str = "chat",
     ) -> AsyncIterator[str]:
-        """Stream conversational text chunks, stripping <think> blocks in real time."""
         prof = self.get_profile(profile)
         model_name = self._resolve_model_for_profile(profile)
         opts = self._build_options_for_profile(profile)
@@ -416,7 +502,6 @@ class LLMService:
                     text = (data.get("message") or {}).get("content", "")
                     if not text:
                         continue
-                    # Strip <think>...</think> across streaming chunk boundaries
                     out = ""
                     buf = text
                     while buf:
@@ -493,10 +578,6 @@ class LLMService:
         context_messages: Optional[List[Dict[str, Any]]] = None,
         hide_volatile_ids: bool = False,
     ) -> Tuple[Optional[ValidatedToolCall], Optional[str]]:
-        """
-        Ask local model for ONE validated tool call.
-        Uses compact schemas, optional volatile-id hiding (G14), coercion, and 1 repair retry.
-        """
         tools = build_ollama_tools(allowed_tools, compact=True, hide_volatile_ids=hide_volatile_ids)
         tool_instruction = (
             f"{system_prompt}\n"
@@ -547,12 +628,7 @@ class LLMService:
             if attempt == 0:
                 raw_reply = json.dumps(proposed) if proposed else strip_thinking(str(msg.get("content", "")))
                 messages.append({"role": "assistant", "content": raw_reply})
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": f"Validation error: {last_err}\nFix and call ONE valid tool.",
-                    }
-                )
+                messages.append({"role": "user", "content": f"Validation error: {last_err}\nFix and call ONE valid tool."})
 
         return None, last_err or "Invalid tool call."
 

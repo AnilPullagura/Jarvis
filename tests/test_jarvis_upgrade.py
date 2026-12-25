@@ -341,8 +341,15 @@ def test_agent_loop_cancel_pause_resume_and_correction(tmp_path):
 
         async def select_tool(self, system_prompt, user_prompt, allowed_tools=None):
             from jarvis2.cognition.tool_schemas import ValidatedToolCall
-            data = json.loads(user_prompt)
-            self.seen_goals.append(data["goal"])
+            goal = ""
+            if user_prompt.lstrip().startswith("{"):
+                goal = json.loads(user_prompt).get("goal", "")
+            else:
+                for line in user_prompt.splitlines():
+                    if line.startswith("GOAL:"):
+                        goal = line[len("GOAL:"):].strip()
+                        break
+            self.seen_goals.append(goal)
             if not self.steps:
                 return ValidatedToolCall(tool="task_complete", arguments={"summary": "ok"}), None
             name, args = self.steps.pop(0)

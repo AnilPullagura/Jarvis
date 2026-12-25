@@ -1,26 +1,46 @@
-# Jarvis 2.0 → Resilient Autonomous Agent — Implemented Plan
+# Jarvis 2.0 → Resilient Autonomous Agent — Plan & Plan v2 Status
 
-Repo: `AnilPullagura/Jarvis` (baseline `53bd24e`). Target: Windows, 16 GB RAM, i5-13th gen, Intel Iris Xe, 100% local.
+Repo: `AnilPullagura/Jarvis`. Target: Windows, 16 GB RAM, i5-13th gen, Intel Iris Xe, 100% local.
 
-## Implementation Status Summary
+## Plan v2 Status (Audit Fixes Wired & Verified)
 
-| Phase | Scope | Status | Primary Modules |
+| Item | Status | Evidence / Notes |
+| --- | --- | --- |
+| A1 Default path = planned | **Wired & tested** | `needs_planner()` auto-plans multi-step goals in `TaskEngine.run_task`; `test_a1_default_path_plans_multistep_goals` |
+| A2 7-rung failure ladder | **Wired & tested** | Repair → narrow tools → `planner` profile → `RecoveryCoordinator` (playbook + rules) → `PlanPatch` (`add_after`/`remove`/`reorder`/`update_criteria`/`replace_goal`) → `waiting_user` → failure bundle; `test_a2_a8_repair_ladder_and_playbook_recovery` |
+| A3 Real verification | **Wired & tested** | `CriterionEvaluator` rejects premature `task_complete`; `test_a3_verifier_blocks_lying_complete` |
+| A4 Idempotent side-effects & reconciliation | **Wired & tested** | Only `_READ_ONLY_TOOLS` auto-retry; `resume_task()` reconciles `action_journal` intents; `test_a4_no_retry_on_side_effects_and_reconcile_on_resume` |
+| A5 Real stream abort on timeout | **Wired & tested** | `LLMService._run_chat_abortable()` streams real Ollama calls (fixed `_is_fake_client` bug caught in live run!), closes stream on timeout; `test_a5_stream_abort_prevents_zombie_block` |
+| A6 `ContextManager` wired | **Wired & tested** | Every `TaskEngine` step calls `self.context_mgr.assemble(...)` with `<untrusted_page_content>` fencing and graceful shrinking |
+| A7 `LeaseManager` wired | **Wired & tested** | `TaskEngine._execute_tool_with_leases()` acquires `browser_page` / `recorder` leases |
+| A8 Real `host` keying | **Wired & tested** | `task.current_host` parsed from `task.current_url`, never JSON observation; playbook promotion verified for `courses.local` |
+| A9 Dispatcher gaps closed | **Wired & tested** | Implemented & dispatched `vision_locate` and `desktop_wait_for`; removed `os._exit(0)` from `UIAdapter` |
+| B3 Async hygiene | **Wired** | Blocking SQLite & embedding calls in `TaskEngine` run via `asyncio.to_thread()` |
+| B4 Observation compression | **Wired & tested** | `compress_observation()` ranks interactive elements (inputs/buttons/video first) & skips unchanged `state_hash` |
+| B7 Thinking budget floor | **Wired** | Enforces `num_predict >= think_budget_tokens + 512` for thinking profiles |
+| B8 Explicit fallback warning | **Verified live** | Prints warning at startup (`qwen3.5:4b -> qwen3:4b-instruct`), provides `refresh_models()` and `get_active_model_status()` |
+| C1 Takeover & Esc-Esc kill switch | **Implemented & tested** | `TakeoverMonitor` flushes queue & halts in < 200 ms; `test_c1_takeover_monitor_halts_under_200ms` (desktop remains opt-in `desktop.enabled: false`) |
+| C2 Unified confirmation table | **Wired** | Covers `file_delete`, `github_create_pr`, `confirm`-tier tools, and sensitive `desktop_*` actions |
+| D2 CourseRunner agent hand-off | **Wired** | Invokes optional `agent_handoff` callback if DOM discovery yields 0 lessons |
+| E1/E2 Trace store, replay & metrics | **Verified live** | Writes `logs/traces.jsonl`; inspected via `scripts/replay.py` and `scripts/metrics.py` |
+
+## Live Runtime Bugs Found & Fixed (2026-12-25)
+
+1. **`file_read` crashed with `int(None)`:** Pydantic passed `max_bytes: null` and `int(params.get("max_bytes", default))` failed. Fixed `max_bytes` and `limit` in `src/jarvis2/workers/file_worker.py`.
+2. **All 54 tools sent on CPU (`httpx.ReadTimeout`):** Added `select_default_tool_subset()` in `TaskEngine` to pick a tight ≤10-tool subset automatically.
+3. **Real Ollama streaming disabled after `_list_installed_models()`:** `use_stream = self._client is None` became `False` after client initialization. Added `self._is_fake_client` so real Ollama calls always stream and abort cleanly.
+4. **Premature `task_complete` check blocked valid recovery:** `REPAIR:` formatting hints no longer block a subsequent valid `task_complete`.
+5. **`UIAdapter` killed process before graceful shutdown:** Removed `os._exit(0)`, added `stop()`, and wired `ESCALATION`, `PROGRESS`, `CONFIRMATION_REQUIRED`, `TASK_COMPLETED`, `TASK_FAILED`, and incoming UI control actions.
+
+## Measured Local Ollama Footprint (`ollama ps`, 2026-12-25)
+
+| Model | Size | Processor | Context |
 | --- | --- | --- | --- |
-| Phase 0 | Baseline, legacy quarantine, per-task confirmed keys (G10), startup check table, `pyproject.toml` | Implemented & tested | `docs/BASELINE.md`, `src/jarvis2/_legacy/`, `src/jarvis2/core/startup_check.py`, `pyproject.toml` |
-| Phase 6 | Typed Pydantic config (G23), LLM profiles (`qwen3.5` primary / `qwen3` fallback), `generate_structured`, `strip_thinking`, compact tool schemas (G13), `ContextManager` (G17), untrusted fencing, `ChatWorker` routing | Implemented & tested | `config/jarvis.yaml`, `src/jarvis2/config.py`, `src/jarvis2/cognition/tool_schemas.py`, `src/jarvis2/cognition/context.py`, `src/jarvis2/services/llm_service.py`, `src/jarvis2/workers/chat_worker.py`, `scripts/ollama_env.ps1` |
-| Phase 1 | CDP attach mode, iframe + shadow-DOM snapshots, `state_hash` + diffs, `browser_wait_for`, `browser_dom_query`, `browser_dom_patch`, restricted `browser_eval`, `browser_download_wait`, dialog handling, crash recovery, popup watcher (`config/popup_rules.yaml`), password guard | Implemented & tested (real Chromium) | `src/jarvis2/workers/browser_session.py`, `src/jarvis2/workers/browser_guards.py`, `src/jarvis2/workers/browser_worker.py`, `config/popup_rules.yaml`, `scripts/start_debug_chromium.ps1` |
-| Phase 2 | Hierarchical `TaskEngine` (`Plan`/`PlanNode`/`Criterion`/`PlanPatch`), rules-first blocker taxonomy, deterministic-first verifier, playbook recovery, failure bundles (G24), non-terminal `ask_user` escalation (G3), live `TaskInbox` (G8), stagnation detector, write-ahead `action_journal` (G20), checkpoint/resume (G4), per-task confirmation dedupe (G10), transparent `snapshot_id` injection (G14), `LeaseManager` (G19) | Implemented & tested | `src/jarvis2/cognition/task_engine/*`, `src/jarvis2/core/agent_loop.py`, `src/jarvis2/core/leases.py` |
-| Phase 3 | `RecorderManager` (`media_element` + `ffmpeg_screen`), QA parser (`blackdetect`, `freezedetect`, `volumedetect`, duration), safe slug naming & disk guard, `KeepAwake` power inhibitor, `VoiceWorker.set_silent(True)` (G18) | Implemented & tested | `src/jarvis2/workers/recorder/*`, `src/jarvis2/core/power.py`, `src/jarvis2/workers/voice_worker.py` |
-| Phase 4 | `CourseRunner` deterministic skill (discovery, monitor loop, stall nudge, popup sweeps, `CoursePolicy` checkpoints, resume, `REPORT.md`, course voice commands) | Implemented & tested | `src/jarvis2/skills/base.py`, `src/jarvis2/skills/course_runner.py`, `config/course_policy.yaml`, `src/jarvis2/core/command_router.py` |
-| Phase 5 | Numbered SQLite migrations, `VectorStore`/`SqliteVecStore`, FTS5 + vector RRF hybrid retrieval, host/type metadata filtering, playbook promotion & decay, `reindex()`, `nomic-embed-text` task prefixes | Implemented & tested | `src/jarvis2/memory/migrations/*.sql`, `src/jarvis2/memory/vector_store.py`, `src/jarvis2/memory/memory_layer.py` |
-| Phase 7 | `NotifyService` (EventBus + optional `winotify` + TTS + `logs/notifications.jsonl`), course `REPORT.md` | Implemented & tested | `src/jarvis2/services/notify.py` |
-| Phase 8 | Local `MockCourseServer` (iframe, shadow DOM, popup modal, locked lesson, quiz, login wall) + comprehensive pytest suite | Implemented & tested | `tests/e2e/mock_course.py`, `tests/test_resilient_agent.py`, `tests/test_jarvis_upgrade.py` |
-| Phase 9 | Heartbeat `Supervisor`, `retention.py` log rotation & failure-bundle pruning, CDP-safe shutdown, typed config CLI (`--print-effective`), docs | Implemented & tested | `src/jarvis2/core/supervisor.py`, `src/jarvis2/core/retention.py`, `docs/*` |
-| Phase 10 | Desktop computer-use layer (opt-in `desktop.enabled: false`): `UIASession`, `DesktopPolicy` (app allowlist, password refusal, always-confirm), `ScreenDiffTracker` (changed/settled/stuck), `OverlayController` (point/circle/note) | Implemented & tested | `src/jarvis2/workers/desktop/*`, `src/jarvis2/perception/screen_stream.py`, `src/jarvis2/ui/overlay.py` |
-| Force Testing | Headless/visible text-command console (`--cmd`, `--tool`, `--demo`, interactive REPL) so every feature can be tested in real time without voice/mic | Implemented | `scripts/force_command.py` |
+| `qwen3:4b-instruct` | 4.1 GB | 100% CPU | 8192 |
+| `nomic-embed-text:latest` | 565 MB | 100% CPU | 2048 |
 
-## Deferred / Hardware-Pending Verification Items
+## Remaining Hardware/Follow-Up Items
 
-- Pulling `qwen3.5:4b`, `qwen3.5:9b`, `qwen3:4b-instruct`, and `qwen3:8b` in Ollama and running the 4-hour soak / live model benchmark (`docs/MODEL_BENCH.md`). Currently `llama3.2:latest`, `moondream:latest`, and `nomic-embed-text:latest` are installed and used cleanly as local fallback models.
-- Installing full `ffmpeg` + `ffprobe` on system PATH (Playwright ships `ffmpeg-win64.exe` without `ffprobe`).
-- Full live desktop `SendInput`/hook takeover tests (`desktop.enabled` remains `false` by default until manually verified on the target desktop).
+- Upgrade Ollama (`0.20.3` → `0.40.25`) if you want to pull `qwen3.5:4b` / `qwen3.5:9b` and run comparative benchmarks (Stage B1).
+- Wire Win32 low-level mouse/keyboard hook feed into `TakeoverMonitor` before setting `desktop.enabled: true`.
+- Run a 4-hour soak test on `tests/e2e/mock_course.py` once platform adapters are finalized.

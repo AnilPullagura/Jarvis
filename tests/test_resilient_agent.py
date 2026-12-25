@@ -204,15 +204,23 @@ def test_task_engine_g10_per_task_confirmed_keys_and_g14_injection(tmp_path):
 
     async def run():
         # G10: same confirmed delete action in Task A and Task B both succeed
+        async def _wait_status(eng, target_status, timeout=2.0):
+            deadline = asyncio.get_running_loop().time() + timeout
+            while asyncio.get_running_loop().time() < deadline:
+                if eng.active_task is not None and eng.active_task.status == target_status:
+                    return True
+                await asyncio.sleep(0.02)
+            return False
+
         engine = TaskEngine(bus, _ScriptedLLM([("file_delete", {"path": "a.txt"})]), mem, exec_tool)
         t1 = asyncio.create_task(engine.run_task("Delete a first time"))
-        await asyncio.sleep(0.05)
+        assert await _wait_status(engine, "waiting_confirmation")
         engine.resolve_confirmation(True)
         assert (await t1).status == "completed"
 
         engine.llm = _ScriptedLLM([("file_delete", {"path": "a.txt"})])
         t2 = asyncio.create_task(engine.run_task("Delete a second time"))
-        await asyncio.sleep(0.05)
+        assert await _wait_status(engine, "waiting_confirmation")
         engine.resolve_confirmation(True)
         assert (await t2).status == "completed"
         assert len(calls) == 2
@@ -286,7 +294,11 @@ def test_verifier_and_leases_and_ask_user_resume(tmp_path):
 
         eng = TaskEngine(bus, _AskLLM(), mem, _noop)
         t = asyncio.create_task(eng.run_task("Protected flow"))
-        await asyncio.sleep(0.05)
+        deadline = asyncio.get_running_loop().time() + 2.0
+        while asyncio.get_running_loop().time() < deadline:
+            if eng.active_task is not None and eng.active_task.status == "waiting_user":
+                break
+            await asyncio.sleep(0.02)
         assert eng.active_task is not None and eng.active_task.status == "waiting_user"
         eng.resume_active()
         final = await t

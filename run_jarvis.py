@@ -56,11 +56,13 @@ async def main():
         print("Starting Next.js UI Server...")
         ultron_dir = os.path.join(os.path.dirname(__file__), "ultron", "ultron-by-sagar-builds")
         if os.path.isdir(ultron_dir):
-            ui_process = subprocess.Popen(["npm", "run", "dev"], cwd=ultron_dir, shell=True)
+            build_id = os.path.join(ultron_dir, ".next", "BUILD_ID")
+            ui_cmd = ["npm", "run", "start"] if os.path.exists(build_id) else ["npm", "run", "dev"]
+            ui_process = subprocess.Popen(ui_cmd, cwd=ultron_dir, shell=True)
 
             def open_browser():
                 import time
-                time.sleep(4)
+                time.sleep(3)
                 webbrowser.open("http://localhost:3000")
 
             threading.Thread(target=open_browser, daemon=True).start()
@@ -76,7 +78,14 @@ async def main():
         finally:
             await engine.shutdown()
             if ui_process is not None:
-                ui_process.terminate()
+                try:
+                    import psutil
+                    parent = psutil.Process(ui_process.pid)
+                    for child in parent.children(recursive=True):
+                        child.terminate()
+                    parent.terminate()
+                except Exception:
+                    ui_process.terminate()
 
     except Exception as e:
         import traceback

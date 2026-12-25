@@ -32,7 +32,7 @@ from jarvis2.ui.ui_adapter import UIAdapter
 from jarvis2.workers.browser_session import BrowserSession
 from jarvis2.workers.browser_worker import BrowserWorker
 from jarvis2.workers.chat_worker import ChatWorker
-from jarvis2.workers.desktop import DesktopPolicy, UIASession
+from jarvis2.workers.desktop import DesktopPolicy, TakeoverMonitor, UIASession
 from jarvis2.workers.file_worker import FileWorker
 from jarvis2.workers.media_worker import MediaWorker
 from jarvis2.workers.recorder import RecorderManager
@@ -101,6 +101,10 @@ class JarvisEngine:
         # Desktop layer (opt-in via desktop.enabled)
         self.desktop_policy = DesktopPolicy(self.config)
         self.uia_session = UIASession(policy=self.desktop_policy)
+        self.takeover_monitor = TakeoverMonitor(
+            on_pause=lambda r: self.agent_loop.pause_active(),
+            on_kill=lambda r: self.agent_loop.cancel_active(r),
+        )
 
         self.workers = [
             self.file_worker,
@@ -257,6 +261,10 @@ class JarvisEngine:
             res = await self.vision_worker.execute({"action": "analyze_screen", "query": args.get("query")}, cancel_token=cancel_token)
             return {"success": res.success, "data": res.data, "error": res.error, "recoverable": res.recoverable}
 
+        if tool_name == "vision_locate":
+            res = await self.vision_worker.execute({"action": "locate", "query": args["query"]}, cancel_token=cancel_token)
+            return {"success": res.success, "data": res.data, "error": res.error, "recoverable": res.recoverable}
+
         if tool_name == "memory_search":
             hits = self.memory.semantic_search_with_meta(
                 args["query"], n_results=int(args.get("n_results", 3)), host=args.get("host")
@@ -286,6 +294,8 @@ class JarvisEngine:
                     return {"success": True, "data": self.uia_session.send_key(args["combo"]), "error": None, "recoverable": True}
                 if tool_name == "desktop_focus_window":
                     return {"success": True, "data": self.uia_session.focus_window(args["title"]), "error": None, "recoverable": True}
+                if tool_name == "desktop_wait_for":
+                    return {"success": True, "data": self.uia_session.wait_for(args["mode"], args.get("value"), int(args.get("timeout_ms", 10000))), "error": None, "recoverable": True}
             except Exception as e:
                 return {"success": False, "data": None, "error": str(e), "recoverable": False}
 
@@ -332,6 +342,13 @@ class JarvisEngine:
             print(f"[!] Resumable task(s) found from prior session: {len(resumable)}")
             for rt in resumable[:3]:
                 print(f"    - {rt['task_id']}: {rt['goal']} ({rt['status']})")
+
+        # B8: Explicitly report active model / fallback at startup
+        status = self.llm.get_active_model_status("executor")
+        if status.get("using_fallback"):
+            print(f"[!] LLM executor running on fallback: {status['active_model']} ({status['fallback_reason']})")
+        else:
+            print(f"[*] LLM executor model: {status['active_model']}")
 
         await asyncio.sleep(0.3)
         await self.state_machine.start()
@@ -392,6 +409,8 @@ class JarvisEngine:
             await self.voice_worker.stop()
         if hasattr(self.reasoning, "stop"):
             await self.reasoning.stop()
+        if self.ui_adapter is not None and hasattr(self.ui_adapter, "stop"):
+            await self.ui_adapter.stop()
         if self.browser_session is not None:
             await self.browser_session.close()
 

@@ -34,7 +34,7 @@ class VisionWorker(BaseWorker):
 
     async def validate(self, params: Dict[str, Any]) -> bool:
         action = str(params.get("action", "")).lower()
-        return action in ("analyze_screen", "find_error")
+        return action in ("analyze_screen", "find_error", "locate")
 
     def _capture_screen_base64(self) -> str:
         fd, screenshot_path = tempfile.mkstemp(prefix="jarvis_vision_", suffix=".png")
@@ -72,6 +72,10 @@ class VisionWorker(BaseWorker):
             await self.bus.emit(self._create_event("SPEAK", payload={"message": "Memory is too low to load the vision model right now."}))
             return WorkerResult(success=False, error=msg, recoverable=True)
 
+        action = str(params.get("action", "analyze_screen")).lower()
+        if action == "locate":
+            return await self._locate_on_screen(str(params.get("query", "")))
+
         query = params.get("query", "Describe what is on this screen and identify any errors concisely.")
         await self.bus.emit(self._create_event("TASK_STARTED", payload={"action": "Analyzing your screen now."}))
 
@@ -107,6 +111,44 @@ class VisionWorker(BaseWorker):
             print(f"ERROR [VisionWorker]: Vision analysis failed: {e}")
             await self.bus.emit(self._create_event("SPEAK", payload={"message": "My local vision model encountered an error."}))
             return WorkerResult(success=False, error=str(e))
+
+    async def _locate_on_screen(self, query: str) -> WorkerResult:
+        """Tier-3 grounding (A9/C3): ask local vision model for a JSON bbox {x,y,width,height}."""
+        if not query.strip():
+            return WorkerResult(success=False, error="Missing locate query.", recoverable=False)
+        b64 = self._capture_screen_base64()
+        if not b64:
+            return WorkerResult(success=False, error="Screen capture failed.")
+        try:
+            loop = asyncio.get_running_loop()
+            client = ollama.Client(host=self.ollama_host, timeout=60.0)
+            prompt = (
+                f"Locate '{query}' in this screenshot. Return ONLY JSON: "
+                '{"x": <int>, "y": <int>, "width": <int>, "height": <int>, "confidence": <0..1>}.'
+            )
+            resp = await loop.run_in_executor(
+                None,
+                lambda: client.chat(
+                    model=self.vision_model,
+                    messages=[{"role": "user", "content": prompt, "images": [b64]}],
+                    keep_alive=0,
+                ),
+            )
+            data = resp.model_dump() if hasattr(resp, "model_dump") else dict(resp)
+            raw = str((data.get("message") or {}).get("content", ""))
+            import json, re
+            match = re.search(r"\{.*?\}", raw, re.DOTALL)
+            if not match:
+                return WorkerResult(success=False, error=f"Could not parse bbox from vision response: {raw[:120]}")
+            bbox = json.loads(match.group(0))
+            x = int(bbox.get("x", 0))
+            y = int(bbox.get("y", 0))
+            w = max(1, int(bbox.get("width", 1)))
+            h = max(1, int(bbox.get("height", 1)))
+            conf = float(bbox.get("confidence", 0.5))
+            return WorkerResult(success=True, data={"x": x + w // 2, "y": y + h // 2, "bbox": [x, y, w, h], "confidence": conf})
+        except Exception as e:
+            return WorkerResult(success=False, error=f"vision_locate failed: {e}")
 
     async def _on_execute_step(self, event):
         worker_name = event.payload.get("worker")
