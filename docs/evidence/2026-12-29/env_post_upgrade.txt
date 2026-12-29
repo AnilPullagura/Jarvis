@@ -1,0 +1,14 @@
+﻿collected_at: 2026-12-29 20.54.56 +05:30
+=== ollama --version ===
+ollama version is 0.40.26
+
+=== ollama list ===
+NAME                       ID              SIZE      MODIFIED       
+qwen3.5:4b                 d8b0f5e9760c    3.3 GB    15 minutes ago    
+qwen3:4b-instruct          0edcdef34593    2.5 GB    5 days ago        
+nomic-embed-text:latest    0a109f422b47    274 MB    7 days ago        
+moondream:latest           55fc3abd3867    1.7 GB    9 months ago      
+llama3.2:latest            a80c4f17acd5    2.0 GB    9 months ago      
+
+ram_total_gb: 15.73 ram_available_gb: 6.26
+
