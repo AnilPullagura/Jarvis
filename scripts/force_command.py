@@ -115,8 +115,12 @@ async def _attach_console_listeners(engine: JarvisEngine) -> None:
         ("ESCALATION", "ESCALATION"),
         ("CONFIRMATION_REQUIRED", "CONFIRM"),
         ("TASK_COMPLETED", "DONE"),
+        ("TASK_PAUSED", "PAUSE"),
+        ("TASK_REJECTED", "REJECT"),
         ("TASK_FAILED", "FAIL"),
         ("TASK_CANCELLED", "CANCEL"),
+        ("ROUTER_DECISION", "ROUTER"),
+        ("LLM_TIMEOUT", "TIMEOUT"),
         ("OVERLAY_UPDATE", "OVERLAY"),
     ):
         async def _handler(e, lbl=label):

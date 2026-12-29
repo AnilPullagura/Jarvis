@@ -12,6 +12,9 @@ contracts/
 !/README.md
 !/docs/
 !/docs/*.md
+!/docs/evidence/
+!/docs/evidence/**
+!/docs/**/*.md
 data/browser-profile/
 logs/
 models/whisper/

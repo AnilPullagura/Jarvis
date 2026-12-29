@@ -47,6 +47,28 @@ class ChatRoutingConfig(_StrictModel):
     )
 
 
+class LLMDeadlinesConfig(_StrictModel):
+    first_token_s: float = Field(default=30.0, gt=0)
+    idle_token_s: float = Field(default=20.0, gt=0)
+    total_s: float = Field(default=180.0, gt=0)
+    min_prefill_tps: float = Field(default=25.0, gt=0)
+    heartbeat_s: float = Field(default=10.0, gt=0)
+
+
+class LLMRemoteConfig(_StrictModel):
+    enabled: bool = False
+    endpoint: str = ""
+    api_key_env: str = "JARVIS_REMOTE_KEY"
+    trust: Literal["self_hosted"] = "self_hosted"
+    send_screenshots: bool = False
+    redact: List[str] = Field(
+        default_factory=lambda: ["passwords", "tokens", "emails", "card_numbers"]
+    )
+    daily_cost_cap_usd: float = Field(default=3.0, ge=0.0)
+    cost_per_1k_prompt_usd: float = Field(default=0.0, ge=0.0)
+    cost_per_1k_completion_usd: float = Field(default=0.0, ge=0.0)
+
+
 class LLMConfig(_StrictModel):
     host: str = "http://127.0.0.1:11434"
     model: str = "qwen3.5:4b"
@@ -56,9 +78,11 @@ class LLMConfig(_StrictModel):
     timeout_seconds: float = Field(default=90.0, gt=0)
     prompt_budget_ratio: float = Field(default=0.85, gt=0.1, le=1.0)
     allow_hosted: bool = False
+    deadlines: LLMDeadlinesConfig = Field(default_factory=LLMDeadlinesConfig)
+    remote: LLMRemoteConfig = Field(default_factory=LLMRemoteConfig)
     profiles: Dict[str, LLMProfileConfig] = Field(
         default_factory=lambda: {
-            "executor": LLMProfileConfig(model="qwen3.5:4b", num_ctx=8192, num_predict=512, temperature=0.1, keep_alive="10m", think=False),
+            "executor": LLMProfileConfig(model="qwen3.5:4b", num_ctx=8192, num_predict=512, temperature=0.1, keep_alive=-1, think=False),
             "chat": LLMProfileConfig(model="qwen3.5:4b", num_ctx=8192, num_predict=512, temperature=0.6, keep_alive="10m", think=False),
             "chat_deep": LLMProfileConfig(model="qwen3.5:9b", num_ctx=12288, num_predict=1536, temperature=0.6, keep_alive="2m", think=True, think_budget_tokens=1024),
             "planner": LLMProfileConfig(model="qwen3.5:9b", num_ctx=12288, num_predict=1024, temperature=0.1, keep_alive="2m", think=True, think_budget_tokens=1024),
@@ -69,7 +93,7 @@ class LLMConfig(_StrictModel):
     )
     fallback_profiles: Dict[str, LLMProfileConfig] = Field(
         default_factory=lambda: {
-            "executor": LLMProfileConfig(model="qwen3:4b-instruct", num_ctx=8192, num_predict=512, temperature=0.1, keep_alive="10m", think=False),
+            "executor": LLMProfileConfig(model="qwen3:4b-instruct", num_ctx=8192, num_predict=512, temperature=0.1, keep_alive=-1, think=False),
             "planner": LLMProfileConfig(model="qwen3:8b", num_ctx=12288, num_predict=1024, temperature=0.1, keep_alive="2m", think=True, think_budget_tokens=1024),
             "vision": LLMProfileConfig(model="moondream", num_ctx=4096, num_predict=512, temperature=0.1, keep_alive=0, think=False),
         }
@@ -142,7 +166,11 @@ class RecoveryConfig(_StrictModel):
 
 
 class EscalationConfig(_StrictModel):
-    max_wait_minutes: float = Field(default=120.0, gt=0)
+    max_wait_minutes: float = Field(default=10.0, gt=0)
+
+
+class SessionConfig(_StrictModel):
+    ttl_minutes: float = Field(default=30.0, gt=0)
 
 
 class AgentConfig(_StrictModel):
@@ -250,6 +278,7 @@ class JarvisSettings(_StrictModel):
     recording: RecordingConfig = Field(default_factory=RecordingConfig)
     course: CourseConfig = Field(default_factory=CourseConfig)
     notify: NotifyConfig = Field(default_factory=NotifyConfig)
+    session: SessionConfig = Field(default_factory=SessionConfig)
     desktop: DesktopConfig = Field(default_factory=DesktopConfig)
 
 

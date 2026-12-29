@@ -1,0 +1,28 @@
+{
+  "call_id": "5ee03dc2d57f4e2f87921af26459c1ac",
+  "ts": 1798555116.000313,
+  "profile": "executor",
+  "model_resolved": "qwen3:4b-instruct",
+  "outcome": "ok",
+  "timeout_phase": null,
+  "prompt_tokens": 32,
+  "completion_tokens": 23,
+  "section_tokens": {
+    "system_tokens": 9,
+    "tools_tokens": 0,
+    "user_tokens": 14
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "Answer concisely in 1 sentence."
+    },
+    {
+      "role": "user",
+      "content": "Confirm you are running on the open course tab."
+    }
+  ],
+  "tools": [],
+  "raw_reply": "{\"role\": \"assistant\", \"content\": \"I am not running on an open course tab. I am an AI assistant designed to provide information and assistance.\"}",
+  "error": null
+}

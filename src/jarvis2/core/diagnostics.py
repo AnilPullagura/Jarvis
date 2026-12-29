@@ -45,7 +45,16 @@ def redact_sensitive(obj: Any, max_str_len: int = 1000) -> Any:
         for k, v in obj.items():
             key_lower = str(k).lower()
             if any(part in key_lower for part in _SENSITIVE_KEY_PARTS) and not (
-                key_lower in ("prompt_tokens", "tokens_in", "tokens_out", "think_budget_tokens", "context_tokens")
+                key_lower
+                in (
+                    "prompt_tokens",
+                    "completion_tokens",
+                    "tokens_in",
+                    "tokens_out",
+                    "think_budget_tokens",
+                    "context_tokens",
+                    "num_predict",
+                )
                 and isinstance(v, (int, float))
             ):
                 cleaned[str(k)] = "[REDACTED]"

@@ -1,0 +1,34 @@
+=== git rev-parse HEAD ===
+b52da4298baab266b94b2e6e88d03b0ca4aae219
+
+=== git log --oneline -20 ===
+b52da42 feat: implement Jarvis 2.0 resilient autonomous agent core, task engine, workers, and cli scripts
+ae61cd5 fix: await coroutine-returning handlers in EventBus and force CLI listeners
+2d789fc feat: implement resilient autonomous agent plan (Phases 0-10), force CLI, docs, and tests
+53bd24e chore: keep root README tracked while ignoring nested template README
+521a8f7 docs: add README, clean up legacy junk files, and untrack runtime logs
+3ee0811 feat: upgrade Jarvis to local tool-calling agent with Playwright, SQLite+sqlite-vec, and safety guards
+5e50d67 feat: Integrate Ultron UI and apply resiliency upgrades
+ef11b61 refinements
+a643e60 modified chat worker
+801e4e5 initial commit
+
+=== git status --short ===
+M .gitignore
+ M config/jarvis.yaml
+ M scripts/force_command.py
+ M src/jarvis2/cognition/commander.py
+ M src/jarvis2/cognition/task_engine/engine.py
+ M src/jarvis2/config.py
+ M src/jarvis2/core/diagnostics.py
+ M src/jarvis2/core/engine.py
+ M src/jarvis2/services/llm_service.py
+?? docs/evidence/
+?? scripts/collect_evidence.py
+?? scripts/latency_report.py
+?? scripts/run_v3_scenarios.py
+?? src/jarvis2/cognition/fast_lane.py
+?? src/jarvis2/cognition/follow_up_resolver.py
+?? src/jarvis2/cognition/session_context.py
+?? src/jarvis2/memory/migrations/005_session_context.sql
+?? tests/test_plan_v3_acceptance.py

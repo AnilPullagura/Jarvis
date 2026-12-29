@@ -1,0 +1,4 @@
+traces.jsonl: C:\Users\anil2\Documents\devProjects\Jarvis\logs\traces.jsonl sha256=7a704ddaf4fd73796ce8aa1c7d3054ad5b4a5602e10eecbf7ae09adda8fa40d7 bytes=18628
+llm_calls.jsonl: C:\Users\anil2\Documents\devProjects\Jarvis\logs\llm_calls.jsonl sha256=be60066b283fd23987ea5b388ad7b09e877599ddad94b7ad2dcee2e46f996ea8 bytes=2804
+session_context.jsonl: C:\Users\anil2\Documents\devProjects\Jarvis\logs\session_context.jsonl sha256=4cda796b01c317c0424920cf6ac7d7cde3d075190c022a1fe83879fa8212321a bytes=7485
+prompts/: copied 6 file(s) from C:\Users\anil2\Documents\devProjects\Jarvis\logs\prompts

@@ -1,0 +1,28 @@
+{
+  "call_id": "b8fa2f5e8f6a434f82b23679a09c4846",
+  "ts": 1798555117.9935992,
+  "profile": "executor",
+  "model_resolved": "qwen3:4b-instruct",
+  "outcome": "timeout",
+  "timeout_phase": "first_token",
+  "prompt_tokens": 973,
+  "completion_tokens": 0,
+  "section_tokens": {
+    "system_tokens": 8,
+    "tools_tokens": 0,
+    "user_tokens": 965
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Jarvis. Return JSON."
+    },
+    {
+      "role": "user",
+      "content": "Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list. Long page DOM element list.  (timeout probe 2)"
+    }
+  ],
+  "tools": [],
+  "raw_reply": "",
+  "error": "Ollama timed out waiting for response headers after 0.1s."
+}

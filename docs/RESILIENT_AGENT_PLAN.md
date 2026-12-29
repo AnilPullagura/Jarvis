@@ -44,3 +44,9 @@ Repo: `AnilPullagura/Jarvis`. Target: Windows, 16 GB RAM, i5-13th gen, Intel Iri
 - Upgrade Ollama (`0.20.3` → `0.40.25`) if you want to pull `qwen3.5:4b` / `qwen3.5:9b` and run comparative benchmarks (Stage B1).
 - Wire Win32 low-level mouse/keyboard hook feed into `TakeoverMonitor` before setting `desktop.enabled: true`.
 - Run a 4-hour soak test on `tests/e2e/mock_course.py` once platform adapters are finalized.
+
+## Plan v3 Status (`docs/IMPLEMENTATION_REPORT_V3.md`)
+
+See [`docs/IMPLEMENTATION_REPORT_V3.md`](IMPLEMENTATION_REPORT_V3.md) and raw evidence in [`docs/evidence/2026-12-29/`](evidence/2026-12-29/):
+- **Done & tested:** A1–A7 (`SessionContext`, `FollowUpResolver`, state-aware tool subsets, `ask_user` free-text reply + cap, hidden-queue rejection, deterministic idle reminder), B1–B5 (separate deadlines + warm `prefill_tps`, typed failures, timeout ladder without 9B escalation, prefill-abortable `httpx` streaming, 10s heartbeats).
+- **Partial / not done:** B6 (fast lane + `keep_alive: -1` done; multi-action chunking not done), B7–B9 (pending), C1–C3 (stubbed & disabled by default), C4–C6 (deferred).

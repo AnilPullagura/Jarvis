@@ -10,6 +10,7 @@ from jarvis2.cognition.commander import Commander
 from jarvis2.cognition.evaluator import Evaluator
 from jarvis2.cognition.reasoning_queue import ReasoningQueue
 from jarvis2.cognition.self_model import SelfModel
+from jarvis2.cognition.session_context import SessionContext
 from jarvis2.config import get_allowed_roots, load_config
 from jarvis2.core.agent_loop import AgentLoop
 from jarvis2.core.cancel_token import CancelToken
@@ -61,6 +62,8 @@ class JarvisEngine:
         self.state_machine = StateMachine(self.bus, config=self.config)
         self.llm = LLMService(event_bus=self.bus, config=self.config)
         self.memory = MemoryLayer()
+        ttl_min = float(self.config.get("session", {}).get("ttl_minutes", 30.0))
+        self.session_context = SessionContext(self.memory, ttl_minutes=ttl_min)
         self.notify = NotifyService(event_bus=self.bus, config=self.config)
         self.overlay = OverlayController(event_bus=self.bus)
         self.observation = ObservationEngine(self.bus, allowed_roots=allowed_roots)
@@ -126,6 +129,7 @@ class JarvisEngine:
             config=self.config,
             lease_manager=self.leases,
             notify_service=self.notify,
+            session=self.session_context,
         )
         self.interrupt = InterruptController(self.bus, agent_loop=self.agent_loop)
 
@@ -146,7 +150,14 @@ class JarvisEngine:
         self.system_watcher = SystemWatcher(self.bus)
 
         # Cognition
-        self.commander = Commander(self.bus, self.llm, agent_loop=self.agent_loop, course_runner=self.course_runner)
+        self.commander = Commander(
+            self.bus,
+            self.llm,
+            agent_loop=self.agent_loop,
+            course_runner=self.course_runner,
+            session=self.session_context,
+            tool_dispatcher=self._dispatch_tool,
+        )
         self.self_model = SelfModel(self.bus)
         self.evaluator = Evaluator(self.bus, self.llm, self.self_model)
         self.reasoning = ReasoningQueue(self.bus, llm_service=self.llm)
@@ -173,6 +184,16 @@ class JarvisEngine:
         """Dispatch any validated tool call from TaskEngine or force CLI."""
         if tool_name.startswith("browser_"):
             res = await self.browser_worker.execute({"action": tool_name, **args}, cancel_token=cancel_token)
+            if res.success and isinstance(res.data, dict):
+                self.session_context.update_browser(
+                    alive=True,
+                    url=res.data.get("url") or None,
+                    title=res.data.get("title"),
+                    state_hash=res.data.get("state_hash") or None,
+                    actor=tool_name,
+                )
+            elif not res.success and "has been closed" in str(res.error or "").lower():
+                self.session_context.update_browser(alive=False, actor=tool_name)
             return {"success": res.success, "data": res.data, "error": res.error, "recoverable": res.recoverable}
 
         if tool_name == "recorder_start":
@@ -220,6 +241,10 @@ class JarvisEngine:
                 {"action": "search_play", "platform": "youtube", "query": args["query"]},
                 cancel_token=cancel_token,
             )
+            if res.success:
+                self.session_context.update_media(kind="youtube", title=str(args["query"]), playing=True, actor=tool_name)
+                if isinstance(res.data, dict) and res.data.get("url"):
+                    self.session_context.update_browser(alive=True, url=res.data.get("url"), title=res.data.get("title"), actor=tool_name)
             return {"success": res.success, "data": res.data, "error": res.error, "recoverable": res.recoverable}
 
         if tool_name == "youtube_control":
@@ -227,6 +252,13 @@ class JarvisEngine:
                 {"action": args["action"], "platform": "youtube"},
                 cancel_token=cancel_token,
             )
+            if res.success:
+                self.session_context.update_media(
+                    kind="youtube",
+                    title=self.session_context.active_media.title if self.session_context.active_media else "",
+                    playing=str(args["action"]).lower() in ("play", "resume"),
+                    actor=tool_name,
+                )
             return {"success": res.success, "data": res.data, "error": res.error, "recoverable": res.recoverable}
 
         if tool_name.startswith("github_"):
@@ -413,6 +445,7 @@ class JarvisEngine:
             await self.ui_adapter.stop()
         if self.browser_session is not None:
             await self.browser_session.close()
+            self.session_context.update_browser(alive=False, actor="shutdown")
 
         await self.bus.emit(Event(priority=100, type="INTERRUPT_TRIGGERED", source="engine", payload={}))
         await self.bus.stop()

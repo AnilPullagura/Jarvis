@@ -1,0 +1,26 @@
+﻿python : C:\Users\anil2\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.11_qbz5n2kfra8p0\LocalCache\local-pack
+ages\Python311\site-packages\requests\__init__.py:113: RequestsDependencyWarning: urllib3 (2.6.3) or chardet 
+(7.0.1)/charset_normalizer (3.4.5) doesn't match a supported version!
+At line:1 char:152
++ ...  $env:PYTHONPATH="src"; $out = python -m pytest tests -v 2>&1 | Out-S ...
++                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Users\anil2\...ported version!:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  warnings.warn(
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-8.3.5, pluggy-1.5.0
+rootdir: C:\Users\anil2\Documents\devProjects\Jarvis
+configfile: pyproject.toml
+plugins: anyio-4.12.1, langsmith-0.10.17
+collected 41 items
+
+tests\test_jarvis_upgrade.py ...........                                 [ 26%]
+tests\test_plan_v2_acceptance.py ........                                [ 46%]
+tests\test_plan_v3_acceptance.py .......                                 [ 63%]
+tests\test_resilient_agent.py ...............                            [100%]
+
+============================= 41 passed in 11.31s =============================
+
+[exit_code=0]
+

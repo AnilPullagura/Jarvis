@@ -1,0 +1,28 @@
+{
+  "call_id": "2bee4e3dd827482aa6ac6f8cdd695f69",
+  "ts": 1798555026.5484626,
+  "profile": "executor",
+  "model_resolved": "qwen3:4b-instruct",
+  "outcome": "ok",
+  "timeout_phase": null,
+  "prompt_tokens": 117,
+  "completion_tokens": 2,
+  "section_tokens": {
+    "system_tokens": 3,
+    "tools_tokens": 0,
+    "user_tokens": 149
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "Reply OK."
+    },
+    {
+      "role": "user",
+      "content": "Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. Warmup token calibration. "
+    }
+  ],
+  "tools": [],
+  "raw_reply": "{\"role\": \"assistant\", \"content\": \"OK\"}",
+  "error": null
+}

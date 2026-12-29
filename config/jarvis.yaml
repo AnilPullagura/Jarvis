@@ -7,13 +7,33 @@ llm:
   timeout_seconds: 90
   prompt_budget_ratio: 0.85
   allow_hosted: false
+  deadlines:
+    first_token_s: 30.0
+    idle_token_s: 20.0
+    total_s: 180.0
+    min_prefill_tps: 25.0
+    heartbeat_s: 10.0
+  remote:
+    enabled: false
+    endpoint: ""
+    api_key_env: JARVIS_REMOTE_KEY
+    trust: self_hosted
+    send_screenshots: false
+    redact:
+      - passwords
+      - tokens
+      - emails
+      - card_numbers
+    daily_cost_cap_usd: 3.0
+    cost_per_1k_prompt_usd: 0.0
+    cost_per_1k_completion_usd: 0.0
   profiles:
     executor:
       model: qwen3.5:4b
       num_ctx: 8192
       num_predict: 512
       temperature: 0.1
-      keep_alive: 10m
+      keep_alive: -1
       think: false
     chat:
       model: qwen3.5:4b
@@ -65,7 +85,7 @@ llm:
       num_ctx: 8192
       num_predict: 512
       temperature: 0.1
-      keep_alive: 10m
+      keep_alive: -1
       think: false
     planner:
       model: qwen3:8b
@@ -161,7 +181,7 @@ agent:
     max_recoveries_per_node: 5
     network_wait_minutes: 10
   escalation:
-    max_wait_minutes: 120
+    max_wait_minutes: 10
   confirm_actions:
     - file_overwrite
     - file_delete
@@ -198,6 +218,9 @@ course:
 notify:
   toast: true
   tts: true
+
+session:
+  ttl_minutes: 30
 
 desktop:
   enabled: false
